@@ -4,6 +4,7 @@
  *   GET  /places?q=Agra -> search places in India
  */
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from 'aws-lambda';
+import { amazonLocationRoutes, withFallback } from '../adapters/amazonRoutes';
 import { bedrockExplainer } from '../adapters/bedrock';
 import { cachedByPoint, TtlCache } from '../adapters/cache';
 import {
@@ -54,8 +55,13 @@ async function cachedAirports(box: Parameters<typeof latestAirportReports>[0]) {
   return r;
 }
 
+const routes =
+  process.env.ROUTE_PROVIDER === 'amazon'
+    ? withFallback(amazonLocationRoutes(), osrm, (e) => console.warn('Amazon Location failed, using OSRM:', String(e)))
+    : osrm;
+
 export const defaultDeps = (): PlanDeps => ({
-  routes: osrm,
+  routes,
   forecasts: forecastCache,
   airports: cachedAirports,
   ...(explain ? { explain } : {}),

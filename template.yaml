@@ -11,6 +11,11 @@ Parameters:
     Type: String
     Default: ''
     Description: SES-verified sender address for re-check emails. Empty = emails are only logged.
+  RouteProvider:
+    Type: String
+    Default: amazon
+    AllowedValues: [amazon, osrm]
+    Description: amazon = Amazon Location Service routes (OSRM as fallback); osrm = OSRM only.
   AppUrl:
     Type: String
     Default: http://localhost:5173
@@ -33,6 +38,7 @@ Globals:
         SENDER_EMAIL: !Ref SenderEmail
         APP_URL: !Ref AppUrl
         TRIPS_TABLE: !Ref TripsTable
+        ROUTE_PROVIDER: !Ref RouteProvider
 
 Resources:
   Api:
@@ -67,6 +73,9 @@ Resources:
         - Statement:
             - Effect: Allow
               Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+              Resource: '*'
+            - Effect: Allow
+              Action: [geo-routes:CalculateRoutes]
               Resource: '*'
       Events:
         Plan:
@@ -123,6 +132,9 @@ Resources:
             - Effect: Allow
               Action: [bedrock:InvokeModel]
               Resource: '*'
+            - Effect: Allow
+              Action: [geo-routes:CalculateRoutes]
+              Resource: '*'
             - !If
               - UseSes
               - Effect: Allow
@@ -162,6 +174,9 @@ Resources:
         - Statement:
             - Effect: Allow
               Action: [bedrock:InvokeModel]
+              Resource: '*'
+            - Effect: Allow
+              Action: [geo-routes:CalculateRoutes]
               Resource: '*'
             - !If
               - UseSes
