@@ -58,6 +58,16 @@ flowchart LR
 
 The fog score and the planner are plain functions in `backend/src/core` with no AWS code, so they are fully unit-tested. Deploy steps: [docs/DEPLOY.md](docs/DEPLOY.md).
 
+## Work on the web app only
+
+No AWS login or backend needed: the page talks to the deployed API.
+```bash
+git clone https://github.com/yugrajmangate-dev/winterwise && cd winterwise
+npm install
+npm run dev:web:live      # http://localhost:5173
+```
+Code is in `frontend/src` (`App.tsx`, `components/`). Make a branch, push, open a pull request.
+
 ## Run locally
 
 Requirements: Node.js 22+, AWS SAM CLI, a Docker engine (for `sam local`).
