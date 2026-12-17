@@ -59,3 +59,11 @@ export function recheckNow(id: string) {
 export function stopEmails(id: string) {
   return call<{ trip: PublicTrip }>(`/trips/${encodeURIComponent(id)}/stop`, { method: 'POST' });
 }
+
+export function speakText(text: string, lang: 'hi' | 'en') {
+  return call<{ audio: string; format: string }>('/speak', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ text, lang }),
+  });
+}

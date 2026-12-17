@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-17, 15:50 IST
+Last updated: 2026-12-17, 18:30 IST
 
 ## Done (Dec 17)
 - Repo, docs and plan (`docs/PLAN.md`).
@@ -21,7 +21,13 @@ Last updated: 2026-12-17, 15:50 IST
 - Deploy config: `samconfig.toml` (Mumbai), `amplify.yml`, `docs/DEPLOY.md`. README has the architecture diagram.
 - **Deployed on AWS (Mumbai), Dec 17 15:30 IST.** Web: https://main.d3om0hsjsj0yo0.amplifyapp.com (Amplify Hosting, manual deploy). API: https://9zfvpr9h9j.execute-api.ap-south-1.amazonaws.com. Verified live: plan (routes from Amazon Location Service), places, save trip (DynamoDB item + 2 EventBridge schedules created), re-check Lambda invoked directly.
 - Fixed MapLibre worker in the production build (`setWorkerUrl` with Vite `?url`).
-- 75 backend tests pass; backend and frontend type-check; frontend builds.
+- Re-check email redesigned (matches the site, fog strips, Hindi, one-click unsubscribe, stop link); `POST /trips/{id}/stop`; SES suppression list on. Domain sender `winterwise.yugraj.in` (DKIM, MAIL FROM, DMARC) set up, waiting for DKIM verification. SES production access requested (case 179750341600364, details sent). Bedrock allowlisting case 179750438300852 open.
+- **Send to family** (share sheet / WhatsApp) and **Add to calendar** (.ics with 1 h reminder).
+- **Listen** (Amazon Polly, Kajal neural, Hindi and Indian English), `POST /speak`, cached per text.
+- **Along the way**: each town with time you reach it, temperature, humidity, wind, fog level and PM2.5 smog (Open-Meteo air quality); follows the slider.
+- **Satellite layer**: NOAA-20 VIIRS true colour from NASA GIBS (Terra and Suomi-NPP layers return 404 in Dec 2026).
+- All of the above deployed and checked on the live site.
+- 88 backend tests pass; backend and frontend type-check; frontend builds.
 
 ## Next
 1. Bedrock: blocked until AWS finishes verifying the new account (under 2 h); then pick the model and redeploy with `BedrockModelId`.

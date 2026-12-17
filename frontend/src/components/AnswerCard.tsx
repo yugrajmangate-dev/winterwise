@@ -1,10 +1,12 @@
-import { useState } from 'react';
-import type { PlanResponse, StartOption } from '../lib/api';
+import { useEffect, useRef, useState } from 'react';
+import { speakText, type PlanResponse, type StartOption } from '../lib/api';
 import { dayIst, hoursMinutes, timeIst } from '../lib/format';
+import { downloadCalendar, shareText, shareToFamily, tripLink } from '../lib/share';
 
 interface Props {
   plan: PlanResponse;
   selected: StartOption;
+  tripId?: string | null;
 }
 
 const CONF_STYLE: Record<string, string> = {
@@ -13,8 +15,41 @@ const CONF_STYLE: Record<string, string> = {
   low: 'bg-slate-200 text-slate-700',
 };
 
-export default function AnswerCard({ plan, selected }: Props) {
+export default function AnswerCard({ plan, selected, tripId }: Props) {
   const [lang, setLang] = useState<'en' | 'hi'>('en');
+  const [voice, setVoice] = useState<'idle' | 'loading' | 'playing'>('idle');
+  const [voiceErr, setVoiceErr] = useState<string | null>(null);
+  const audio = useRef<HTMLAudioElement | null>(null);
+
+  // A new plan or language stops the current reading.
+  useEffect(() => {
+    audio.current?.pause();
+    audio.current = null;
+    setVoice('idle');
+  }, [plan, lang]);
+
+  const listen = async () => {
+    if (voice === 'playing') {
+      audio.current?.pause();
+      setVoice('idle');
+      return;
+    }
+    setVoice('loading');
+    setVoiceErr(null);
+    try {
+      const r = await speakText(plan.answer[lang], lang);
+      const a = new Audio(`data:audio/mpeg;base64,${r.audio}`);
+      a.onended = () => setVoice('idle');
+      audio.current = a;
+      await a.play();
+      setVoice('playing');
+    } catch (e) {
+      setVoice('idle');
+      setVoiceErr(e instanceof Error ? e.message : 'Could not read it aloud.');
+    }
+  };
+
+  const link = tripLink(tripId);
   const { best, planned, confidence } = plan.result;
   const moved = best.startS !== planned.startS;
   const fogKm = (o: StartOption) => o.highKm + o.mediumKm;
@@ -68,6 +103,31 @@ export default function AnswerCard({ plan, selected }: Props) {
         <p className="leading-relaxed text-slate-800" lang={lang}>
           {plan.answer[lang]}
         </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => void listen()}
+            disabled={voice === 'loading'}
+            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50"
+          >
+            {voice === 'loading' ? 'Loading…' : voice === 'playing' ? '■ Stop' : lang === 'hi' ? '🔊 सुनें' : '🔊 Listen'}
+          </button>
+          <button
+            type="button"
+            onClick={() => void shareToFamily(shareText(plan, lang, link))}
+            className="rounded-lg bg-[#25D366] px-3 py-1.5 text-sm font-semibold text-white hover:brightness-95"
+          >
+            {lang === 'hi' ? 'परिवार को भेजें' : 'Send to family'}
+          </button>
+          <button
+            type="button"
+            onClick={() => downloadCalendar(plan, link)}
+            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold hover:bg-slate-50"
+          >
+            📅 {lang === 'hi' ? 'कैलेंडर में जोड़ें' : 'Add to calendar'}
+          </button>
+        </div>
+        {voiceErr && <p className="mt-2 text-sm text-red-700">{voiceErr}</p>}
       </div>
 
       {fogKm(planned) > 0 && (

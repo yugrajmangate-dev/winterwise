@@ -15,3 +15,9 @@
 - Account plan is FREE with credits; budgets already set by the account owner.
 - MapLibre v6 computes its worker URL from `import.meta.url`; after Vite bundles it into `assets/index-*.js` that file does not exist, so the map stays blank in production only. Fix: `import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'; setWorkerUrl(workerUrl)`.
 - Amplify manual deploy (create-deployment → upload zip → start-deployment) avoids authorising GitHub access for the hackathon.
+
+## 2026-12-17: features from the competitor review
+- Competitors show weather along the route and map layers; we added the same with free sources instead of copying MSN (no public API): Open-Meteo forecast + air quality per town, NASA GIBS satellite tiles.
+- GIBS: `MODIS_Terra_*` and `VIIRS_SNPP_*` true-colour layers return 404 for Dec 2026; `VIIRS_NOAA20_*` and `VIIRS_NOAA21_*` work. Pass time about 1:30 PM IST, so before 3 PM we show yesterday's image.
+- Polly works on the new account even while Bedrock is blocked. Audio is returned as base64 JSON so the dev server and HTTP API need no binary handling.
+- PM2.5 bands use Indian NAQI 24-hour breakpoints on hourly values: a rough guide, labelled as such.

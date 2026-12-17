@@ -4,7 +4,7 @@
  */
 import { createServer } from 'node:http';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
-import { placesHandler, planHandler, tripsHandler } from '../backend/src/handlers/api';
+import { placesHandler, planHandler, speakHandler, tripsHandler } from '../backend/src/handlers/api';
 
 const PORT = Number(process.env.PORT ?? 3001);
 
@@ -25,6 +25,7 @@ const server = createServer(async (req, res) => {
   if (req.method === 'OPTIONS') result = { statusCode: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type', 'Access-Control-Allow-Methods': 'GET,POST,OPTIONS' }, body: '' };
   else if (url.pathname === '/plan' && req.method === 'POST') result = await planHandler(event);
   else if (url.pathname === '/places' && req.method === 'GET') result = await placesHandler(event);
+  else if (url.pathname === '/speak' && req.method === 'POST') result = await speakHandler(event);
   else if (url.pathname === '/trips' || url.pathname.startsWith('/trips/')) result = await tripsHandler(event);
   else result = { statusCode: 404, headers: { 'Content-Type': 'application/json' }, body: '{"error":"not found"}' };
 

@@ -6,7 +6,9 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from 'aws-lambda';
 import { amazonLocationRoutes, withFallback } from '../adapters/amazonRoutes';
 import { bedrockExplainer } from '../adapters/bedrock';
+import { parseSpeakRequest, pollySpeaker, type Speaker } from '../adapters/polly';
 import { cachedByPoint, TtlCache } from '../adapters/cache';
+import { hourlyAir, type PointAir } from '../adapters/airQuality';
 import {
   dynamoStore, eventBridgeScheduler, logMailer, logScheduler, memoryStore, sesMailer,
 } from '../adapters/tripInfra';
@@ -60,7 +62,10 @@ const routes =
     ? withFallback(amazonLocationRoutes(), osrm, (e) => console.warn('Amazon Location failed, using OSRM:', String(e)))
     : osrm;
 
+const airCache = cachedByPoint((pts) => hourlyAir(pts), new TtlCache<PointAir>(60 * 60 * 1000));
+
 export const defaultDeps = (): PlanDeps => ({
+  air: airCache,
   routes,
   forecasts: forecastCache,
   airports: cachedAirports,
@@ -192,3 +197,21 @@ export async function recheckHandler(event: { tripId?: string }) {
 
 export const trips = (event: APIGatewayProxyEventV2) => tripsHandler(event);
 export const recheck = (event: { tripId?: string }) => recheckHandler(event);
+
+// ---- Read aloud (Amazon Polly) -------------------------------------------
+
+let speaker: Speaker | null = null;
+
+export async function speakHandler(
+  event: APIGatewayProxyEventV2,
+  speak: Speaker = (speaker ??= pollySpeaker()),
+): Promise<APIGatewayProxyStructuredResultV2> {
+  try {
+    const req = parseSpeakRequest(parseBody(event));
+    return json(200, { audio: await speak(req), format: 'mp3' });
+  } catch (e) {
+    return errorResponse(e);
+  }
+}
+
+export const speak = (event: APIGatewayProxyEventV2) => speakHandler(event);

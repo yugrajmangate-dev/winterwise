@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import AlongTheWay from './components/AlongTheWay';
 import AnswerCard from './components/AnswerCard';
 import MapView from './components/MapView';
 import StartChart from './components/StartChart';
@@ -68,16 +69,7 @@ export default function App() {
 
         {plan && option && (
           <>
-            <AnswerCard plan={plan} selected={option} />
-            <ReminderCard
-              plan={plan}
-              trip={trip}
-              onSaved={setTrip}
-              onRechecked={(t, p) => {
-                setTrip(t);
-                show(p);
-              }}
-            />
+            <AnswerCard plan={plan} selected={option} tripId={trip?.id} />
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <StartChart
                 options={plan.result.options}
@@ -87,6 +79,16 @@ export default function App() {
                 onSelect={setSelected}
               />
             </section>
+            <AlongTheWay plan={plan} option={option} />
+            <ReminderCard
+              plan={plan}
+              trip={trip}
+              onSaved={setTrip}
+              onRechecked={(t, p) => {
+                setTrip(t);
+                show(p);
+              }}
+            />
             <p className="text-xs leading-relaxed text-slate-500">
               Fog risk comes from forecast humidity, temperature, dew point and wind along the route, checked against live airport
               reports. It is a guide, not a guarantee: fog can form faster than any forecast. Forecast data: Open-Meteo. Airport

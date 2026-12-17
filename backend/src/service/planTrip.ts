@@ -4,6 +4,7 @@
  * arguments so tests and the cloud build can swap them.
  */
 import { templateAnswer, fogStretches, type Answer, type FogStretch } from '../core/explain';
+import { alongTheWay, type AirSeries, type Stop } from '../core/alongTheWay';
 import { sampleRoute, type LonLat, type RoutePoint } from '../core/geo';
 import { latestPerStation, type AirportReport } from '../core/metar';
 import { plan, type PlanResult, type PointForecast } from '../core/planner';
@@ -23,6 +24,8 @@ export interface PlanRequest {
 }
 
 export interface PlanDeps {
+  /** Hourly PM2.5 per point; optional (smog column is hidden without it). */
+  air?: (points: { lat: number; lon: number }[]) => Promise<AirSeries[]>;
   routes: RouteProvider;
   forecasts: (points: { lat: number; lon: number }[]) => Promise<PointForecast[]>;
   airports: (box: { minLat: number; minLon: number; maxLat: number; maxLon: number }) => Promise<AirportReport[]>;
@@ -53,6 +56,7 @@ export interface PlanResponse {
   plannedStretches: FogStretch[];
   bestStretches: FogStretch[];
   airports: AirportReport[];
+  alongTheWay: Stop[];
   answer: Answer & { by: string };
   generatedAtS: number;
 }
@@ -100,7 +104,11 @@ export async function planTrip(req: PlanRequest, deps: PlanDeps): Promise<PlanRe
     minLon: Math.min(...lons),
     maxLon: Math.max(...lons),
   };
-  const [forecasts, airports] = await Promise.all([deps.forecasts(points), deps.airports(box)]);
+  const [forecasts, airports, air] = await Promise.all([
+    deps.forecasts(points),
+    deps.airports(box),
+    deps.air ? deps.air(points).catch(() => [] as AirSeries[]) : Promise.resolve([] as AirSeries[]),
+  ]);
 
   const result = plan({ points, forecasts, plannedStartS: req.plannedStartS, nowS, airports });
   if (!result) throw new BadRequest('The forecast does not cover that whole trip yet. Try a start within the next 2 days.');
@@ -138,6 +146,15 @@ export async function planTrip(req: PlanRequest, deps: PlanDeps): Promise<PlanRe
     plannedStretches,
     bestStretches,
     airports: latestPerStation(airports),
+    alongTheWay: alongTheWay(
+      points,
+      forecasts,
+      air,
+      req.from.name,
+      req.to.name,
+      result.options[0]?.startS ?? result.planned.startS,
+      result.options[result.options.length - 1]?.startS ?? result.planned.startS,
+    ),
     answer,
     generatedAtS: nowS,
   };

@@ -197,6 +197,27 @@ Resources:
               - !Ref AWS::NoValue
     Metadata: *esbuild
 
+  SpeakFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/
+      Handler: api.speak
+      Description: Reads an answer aloud with Amazon Polly
+      Timeout: 15
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [polly:SynthesizeSpeech]
+              Resource: '*'
+      Events:
+        Speak:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /speak
+            Method: POST
+    Metadata: *esbuild
+
   SchedulerRole:
     Type: AWS::IAM::Role
     Properties:
