@@ -40,6 +40,9 @@ describe('plan', () => {
     expect(r.planned.highKm).toBeGreaterThan(0);
     expect(r.best.highKm).toBe(0);
     expect(r.best.startS).toBeGreaterThan(r.planned.startS);
+    expect(r.planned.levels).toMatch(/^L{4}H{6}$/); // the stretch into the fog takes its worse end
+    expect(r.best.levels).not.toMatch(/H/);
+    for (const o of r.options) expect(o.levels).toHaveLength(points.length - 1);
     // Should not drift far beyond the end of the fog.
     expect(r.best.startS).toBeLessThanOrEqual(IST(9));
   });

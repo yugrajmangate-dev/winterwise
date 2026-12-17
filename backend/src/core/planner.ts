@@ -37,6 +37,8 @@ export interface StartOption {
   lowKm: number;
   /** Lower is better. */
   cost: number;
+  /** Risk per stretch of road for this start, one letter each: L, M or H. */
+  levels: string;
 }
 
 export interface PlanInput {
@@ -174,8 +176,10 @@ function summarise(startS: number, plannedStartS: number, segs: SegmentRisk[], d
     else lowKm += len;
   }
   const shiftH = Math.abs(startS - plannedStartS) / 3600;
+  const levels = segs.map((s) => (s.level === 'high' ? 'H' : s.level === 'medium' ? 'M' : 'L')).join('');
   return {
     startS,
+    levels,
     arriveS: startS + durationS,
     highKm: Math.round(highKm),
     mediumKm: Math.round(mediumKm),
