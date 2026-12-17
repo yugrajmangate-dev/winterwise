@@ -4,6 +4,7 @@
  *   GET  /places?q=Agra -> search places in India
  */
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from 'aws-lambda';
+import { bedrockExplainer } from '../adapters/bedrock';
 import { searchPlaces } from '../adapters/geocode';
 import { latestAirportReports } from '../adapters/airports';
 import { UpstreamError } from '../adapters/http';
@@ -25,10 +26,14 @@ function json(statusCode: number, body: unknown): APIGatewayProxyStructuredResul
   };
 }
 
+const BEDROCK_MODEL_ID = process.env.BEDROCK_MODEL_ID;
+const explain = BEDROCK_MODEL_ID ? bedrockExplainer(BEDROCK_MODEL_ID) : undefined;
+
 export const defaultDeps = (): PlanDeps => ({
   routes: osrm,
   forecasts: (pts) => hourlyForecasts(pts),
   airports: (box) => latestAirportReports(box),
+  ...(explain ? { explain } : {}),
   now: () => Math.floor(Date.now() / 1000),
 });
 
