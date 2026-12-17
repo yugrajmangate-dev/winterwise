@@ -16,6 +16,10 @@ Parameters:
     Default: amazon
     AllowedValues: [amazon, osrm]
     Description: amazon = Amazon Location Service routes (OSRM as fallback); osrm = OSRM only.
+  ApiUrl:
+    Type: String
+    Default: ''
+    Description: Public URL of this API (known after the first deploy), for one-click unsubscribe links in emails.
   AppUrl:
     Type: String
     Default: http://localhost:5173
@@ -37,6 +41,7 @@ Globals:
         BEDROCK_MODEL_ID: !Ref BedrockModelId
         SENDER_EMAIL: !Ref SenderEmail
         APP_URL: !Ref AppUrl
+        API_URL: !Ref ApiUrl
         TRIPS_TABLE: !Ref TripsTable
         ROUTE_PROVIDER: !Ref RouteProvider
 
@@ -159,6 +164,12 @@ Resources:
           Properties:
             ApiId: !Ref Api
             Path: /trips/{id}/recheck
+            Method: POST
+        Stop:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /trips/{id}/stop
             Method: POST
     Metadata: *esbuild
 

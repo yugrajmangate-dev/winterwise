@@ -55,3 +55,7 @@ export function recheckNow(id: string) {
     method: 'POST',
   });
 }
+
+export function stopEmails(id: string) {
+  return call<{ trip: PublicTrip }>(`/trips/${encodeURIComponent(id)}/stop`, { method: 'POST' });
+}

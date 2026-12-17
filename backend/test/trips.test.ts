@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { memoryStore, atExpression } from '../src/adapters/tripInfra';
+import { renderTripEmail, squeezeLevels } from '../src/service/email';
 import type { LonLat } from '../src/core/geo';
 import type { PointForecast } from '../src/core/planner';
 import {
-  adviceChanged, createTrip, emailFor, publicTrip, recheckTimes, recheckTrip,
+  adviceChanged, createTrip, publicTrip, recheckTimes, recheckTrip, stopTrip,
   type CheckSummary, type TripDeps,
 } from '../src/service/trips';
 
@@ -13,7 +14,7 @@ const ist = (h: number) => IST0 + h * 3600;
 /** Fake world: straight 100 km road, foggy from 4 to 9 AM on the far half when `foggy` is true. */
 function deps(nowS: number, foggy = { v: true }) {
   const scheduled: { id: string; atS: number; label: string }[] = [];
-  const mails: { to: string; subject: string }[] = [];
+  const mails: { to: string; subject: string; html?: string; headers?: Record<string, string> }[] = [];
   const line: LonLat[] = [
     [77.2, 28.6],
     [77.6, 27.8],
@@ -36,7 +37,7 @@ function deps(nowS: number, foggy = { v: true }) {
     now: () => nowS,
     store: memoryStore(),
     scheduler: { scheduleRecheck: async (id, atS, label) => void scheduled.push({ id, atS, label }) },
-    mailer: { send: async (to, subject) => void mails.push({ to, subject }) },
+    mailer: { send: async (to, subject, _t, html, headers) => void mails.push({ to, subject, html, headers }) },
     appUrl: 'https://example.test',
   };
   return { d, scheduled, mails };
@@ -99,7 +100,7 @@ describe('createTrip and recheckTrip', () => {
     const r = await recheckTrip(trip.id, d);
     expect(r.changed).toBe(true);
     expect(mails).toHaveLength(1);
-    expect(mails[0]!.subject).toMatch(/changed/);
+    expect(mails[0]!.subject).toMatch(/^Fog update: now leave at/);
     expect(r.trip.checks).toHaveLength(2);
   });
 
@@ -107,7 +108,24 @@ describe('createTrip and recheckTrip', () => {
     const { d, mails } = deps(ist(-14));
     const { trip } = await createTrip(body(), d);
     await recheckTrip(trip.id, d);
-    expect(mails[0]!.subject).toMatch(/still leave at/);
+    expect(mails[0]!.subject).toMatch(/^Still best: leave at/);
+  });
+
+  it('stopped trips are re-checked but not emailed', async () => {
+    const { d, mails } = deps(ist(-14));
+    const { trip } = await createTrip(body(), d);
+    await stopTrip(trip.id, d);
+    await recheckTrip(trip.id, d);
+    expect(mails).toHaveLength(0);
+    expect((await d.store.get(trip.id))!.stopped).toBe(true);
+  });
+
+  it('the email carries both fog strips', async () => {
+    const { d, mails } = deps(ist(-14));
+    const { trip } = await createTrip(body(), d);
+    await recheckTrip(trip.id, d);
+    expect(mails[0]!.html).toContain('#dc2626'); // planned start has high-risk stretches
+    expect(mails[0]!.html).toContain('Leave at');
   });
 
   it('public view hides the email', async () => {
@@ -119,9 +137,24 @@ describe('createTrip and recheckTrip', () => {
 
 describe('email and schedule helpers', () => {
   it('escapes names in the html', () => {
-    const trip = { id: 'x', from: { name: '<b>', lat: 0, lon: 0 }, to: { name: 'Agra', lat: 0, lon: 0 } } as never;
-    const check = { bestStartS: ist(9), answerEn: 'a', answerHi: 'b' } as CheckSummary;
-    expect(emailFor(trip, check, false, 'https://x.test').html).not.toContain('<b> →');
+    const trip = { id: 'x', plannedStartS: ist(5), from: { name: '<b>', lat: 0, lon: 0 }, to: { name: 'Agra', lat: 0, lon: 0 } } as never;
+    const check = { checkedAtS: ist(-4), bestStartS: ist(9), plannedFogKm: 5, bestFogKm: 0, answerEn: 'a', answerHi: 'b' } as CheckSummary;
+    const m = renderTripEmail(trip, check, null, false, 'https://x.test');
+    expect(m.html).not.toContain('<b> →');
+    expect(m.html).toContain('&lt;b&gt; →');
+  });
+  it('adds one-click unsubscribe headers only when the API url is known', () => {
+    const trip = { id: 't-1', plannedStartS: ist(5), from: { name: 'Delhi', lat: 0, lon: 0 }, to: { name: 'Agra', lat: 0, lon: 0 } } as never;
+    const check = { checkedAtS: ist(-4), bestStartS: ist(9), plannedFogKm: 5, bestFogKm: 0, answerEn: 'a', answerHi: 'b' } as CheckSummary;
+    expect(renderTripEmail(trip, check, null, false, 'https://x.test').headers).toEqual({});
+    const h = renderTripEmail(trip, check, null, false, 'https://x.test', 'https://api.test/').headers;
+    expect(h['List-Unsubscribe']).toBe('<https://api.test/trips/t-1/stop>');
+    expect(h['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
+  });
+  it('squeezes long fog strips keeping the worst level', () => {
+    expect(squeezeLevels('LLLH', 2)).toBe('LH');
+    expect(squeezeLevels('LMLL', 2)).toBe('ML');
+    expect(squeezeLevels('LH', 30)).toBe('LH');
   });
   it('at() expression in UTC without milliseconds', () => {
     expect(atExpression(Date.UTC(2026, 11, 17, 14, 30) / 1000)).toBe('at(2026-12-17T14:30:00)');

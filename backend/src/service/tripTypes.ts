@@ -10,6 +10,12 @@ export interface CheckSummary {
   confidence: string;
   answerEn: string;
   answerHi: string;
+  /** Risk per stretch (L/M/H) for the planned and the best start; optional in older records. */
+  plannedLevels?: string;
+  bestLevels?: string;
+  plannedStartS?: number;
+  bestHighKm?: number;
+  distanceKm?: number;
 }
 
 export interface Trip {
@@ -22,6 +28,8 @@ export interface Trip {
   /** Times (UTC epoch s) when automatic re-checks will run. */
   rechecksAtS: number[];
   checks: CheckSummary[];
+  /** The family asked for no more emails about this trip. */
+  stopped?: boolean;
   /** DynamoDB time-to-live: the trip is deleted two days after its start. */
   expiresAtS: number;
 }

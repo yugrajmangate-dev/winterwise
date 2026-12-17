@@ -17,7 +17,7 @@ import { osrm } from '../adapters/route';
 import { hourlyForecasts } from '../adapters/weather';
 import type { PointForecast } from '../core/planner';
 import { BadRequest, parsePlanRequest, planTrip, type PlanDeps } from '../service/planTrip';
-import { createTrip, publicTrip, recheckTrip, type TripDeps } from '../service/trips';
+import { createTrip, publicTrip, recheckTrip, stopTrip, type TripDeps } from '../service/trips';
 
 const CORS = {
   'Access-Control-Allow-Origin': process.env.ALLOWED_ORIGIN ?? '*',
@@ -127,6 +127,7 @@ export const tripDeps = (): TripDeps => ({
   scheduler,
   mailer,
   appUrl: env.APP_URL ?? 'http://localhost:5173',
+  apiUrl: env.API_URL || undefined,
 });
 
 /** A manual "check again now" is allowed once every 10 minutes per trip (it sends an email). */
@@ -156,6 +157,12 @@ export async function tripsHandler(
     if (!id || !/^[\w-]{8,64}$/.test(id)) throw new BadRequest('Trip id is missing or malformed.');
     if (method === 'GET') {
       const trip = await deps.store.get(id);
+      if (!trip) return json(404, { error: 'Trip not found.' });
+      return json(200, { trip: publicTrip(trip) });
+    }
+    if (method === 'POST' && path.endsWith('/stop')) {
+      // One-click unsubscribe (RFC 8058): mail apps POST here; the web app's "stop" button does too.
+      const trip = await stopTrip(id, deps);
       if (!trip) return json(404, { error: 'Trip not found.' });
       return json(200, { trip: publicTrip(trip) });
     }

@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { recheckNow, saveTrip, type PlanResponse, type PublicTrip } from '../lib/api';
+import { useEffect, useRef, useState } from 'react';
+import { recheckNow, saveTrip, stopEmails, type PlanResponse, type PublicTrip } from '../lib/api';
 import { dayIst, timeIst } from '../lib/format';
 
 interface Props {
@@ -15,6 +15,27 @@ export default function ReminderCard({ plan, trip, onSaved, onRechecked }: Props
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const box = useRef<HTMLElement>(null);
+
+  // Arriving from the email's "Stop emails" link: bring this card into view.
+  useEffect(() => {
+    if (trip && window.location.hash === '#stop') box.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [trip]);
+
+  const stop = async () => {
+    if (!trip) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await stopEmails(trip.id);
+      onSaved(r.trip);
+      setMsg('Done. We will not email you about this trip again.');
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Could not stop the emails.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const save = async () => {
     setBusy(true);
@@ -37,7 +58,8 @@ export default function ReminderCard({ plan, trip, onSaved, onRechecked }: Props
     try {
       const r = await recheckNow(trip.id);
       onRechecked(r.trip, r.plan, r.changed);
-      setMsg(r.changed ? 'The advice changed. We emailed you the new answer.' : 'No big change. We emailed you the latest answer.');
+      const sent = r.trip.stopped ? '' : ' We emailed you the latest answer.';
+      setMsg((r.changed ? 'The advice changed.' : 'No big change.') + sent);
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Could not check again.');
     } finally {
@@ -78,9 +100,11 @@ export default function ReminderCard({ plan, trip, onSaved, onRechecked }: Props
   }
 
   return (
-    <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 shadow-sm">
-      <h3 className="font-semibold text-emerald-900">Trip saved · reminders go to {trip.email}</h3>
-      {trip.rechecksAtS.length > 0 ? (
+    <section ref={box} className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5 shadow-sm">
+      <h3 className="font-semibold text-emerald-900">
+        {trip.stopped ? 'Trip saved · emails stopped' : `Trip saved · reminders go to ${trip.email}`}
+      </h3>
+      {trip.stopped ? null : trip.rechecksAtS.length > 0 ? (
         <p className="mt-1 text-sm text-emerald-900">
           Automatic re-checks: {trip.rechecksAtS.map((t) => `${dayIst(t)}, ${timeIst(t)}`).join(' and ')}.
         </p>
@@ -102,6 +126,15 @@ export default function ReminderCard({ plan, trip, onSaved, onRechecked }: Props
       >
         {busy ? 'Checking…' : 'Check again now'}
       </button>
+      {!trip.stopped && (
+        <button
+          onClick={() => void stop()}
+          disabled={busy}
+          className="ml-2 mt-3 rounded-lg px-3 py-1.5 text-sm text-emerald-900 underline-offset-2 hover:underline disabled:opacity-50"
+        >
+          Stop emails for this trip
+        </button>
+      )}
       {msg && <p className="mt-2 text-sm text-emerald-900">{msg}</p>}
       {err && <p className="mt-2 text-sm text-red-700">{err}</p>}
     </section>

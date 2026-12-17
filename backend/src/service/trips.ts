@@ -3,7 +3,7 @@
  * two hours before the start, and email the family the fresh answer.
  */
 import { randomUUID } from 'node:crypto';
-import { formatIst } from '../core/time';
+import { renderTripEmail } from './email';
 import { BadRequest, parsePlanRequest, planTrip, type PlanDeps, type PlanResponse } from './planTrip';
 import type { CheckSummary, Trip } from './tripTypes';
 
@@ -20,7 +20,7 @@ export interface Scheduler {
 }
 
 export interface Mailer {
-  send(to: string, subject: string, text: string, html: string): Promise<void>;
+  send(to: string, subject: string, text: string, html: string, headers?: Record<string, string>): Promise<void>;
 }
 
 export interface TripDeps extends PlanDeps {
@@ -29,6 +29,8 @@ export interface TripDeps extends PlanDeps {
   mailer: Mailer;
   /** Base URL of the web app, for links in emails. */
   appUrl: string;
+  /** Base URL of the API, for the one-click unsubscribe header. Optional. */
+  apiUrl?: string;
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -45,6 +47,11 @@ function summarise(p: PlanResponse, nowS: number): CheckSummary {
     confidence,
     answerEn: p.answer.en,
     answerHi: p.answer.hi,
+    plannedLevels: planned.levels,
+    bestLevels: best.levels,
+    plannedStartS: planned.startS,
+    bestHighKm: best.highKm,
+    distanceKm: Math.round(p.route.distanceKm),
   };
 }
 
@@ -99,22 +106,6 @@ export function publicTrip(t: Trip) {
   return { ...rest, email: t.email.replace(/^(.).*(@.*)$/, '$1…$2') };
 }
 
-export function emailFor(trip: Trip, check: CheckSummary, changed: boolean, appUrl: string) {
-  const subject = changed
-    ? `WinterWise: fog advice changed for ${trip.from.name} → ${trip.to.name}, leave at ${formatIst(check.bestStartS)}`
-    : `WinterWise: still leave at ${formatIst(check.bestStartS)} for ${trip.from.name} → ${trip.to.name}`;
-  const link = `${appUrl.replace(/\/$/, '')}/?trip=${trip.id}`;
-  const text = `${check.answerEn}\n\n${check.answerHi}\n\nSee the map: ${link}\n\nWinterWise is a guide, not a guarantee. Drive slowly in fog.`;
-  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  const html = `<div style="font-family:system-ui,sans-serif;max-width:560px">
-<h2 style="margin:0 0 8px">${changed ? 'Fog advice changed' : 'Fog check: no big change'}</h2>
-<p style="font-size:18px;margin:0 0 12px"><b>Leave at ${formatIst(check.bestStartS)}</b> · ${esc(trip.from.name)} → ${esc(trip.to.name)}</p>
-<p>${esc(check.answerEn)}</p><p lang="hi">${esc(check.answerHi)}</p>
-<p><a href="${link}">See the fog map</a></p>
-<p style="color:#64748b;font-size:12px">WinterWise is a guide, not a guarantee. Drive slowly in fog.</p></div>`;
-  return { subject, text, html };
-}
-
 export async function recheckTrip(id: string, deps: TripDeps): Promise<{ trip: Trip; changed: boolean; plan: PlanResponse }> {
   const trip = await deps.store.get(id);
   if (!trip) throw new BadRequest('Trip not found.');
@@ -125,7 +116,20 @@ export async function recheckTrip(id: string, deps: TripDeps): Promise<{ trip: T
   const changed = prev ? adviceChanged(prev, check) : true;
   trip.checks = [...trip.checks, check].slice(-10);
   await deps.store.put(trip);
-  const mail = emailFor(trip, check, changed, deps.appUrl);
-  await deps.mailer.send(trip.email, mail.subject, mail.text, mail.html);
+  if (!trip.stopped) {
+    const mail = renderTripEmail(trip, check, prev ?? null, changed, deps.appUrl, deps.apiUrl);
+    await deps.mailer.send(trip.email, mail.subject, mail.text, mail.html, mail.headers);
+  }
   return { trip, changed, plan };
+}
+
+/** Stop all further emails for a trip (one-click unsubscribe). */
+export async function stopTrip(id: string, deps: Pick<TripDeps, 'store'>): Promise<Trip | null> {
+  const trip = await deps.store.get(id);
+  if (!trip) return null;
+  if (!trip.stopped) {
+    trip.stopped = true;
+    await deps.store.put(trip);
+  }
+  return trip;
 }

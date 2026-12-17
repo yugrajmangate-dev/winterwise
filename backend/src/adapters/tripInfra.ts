@@ -74,12 +74,18 @@ export function logScheduler(): Scheduler {
 export function sesMailer(from: string): Mailer {
   const client = new SESv2Client({});
   return {
-    async send(to, subject, text, html) {
+    async send(to, subject, text, html, headers) {
       await client.send(
         new SendEmailCommand({
           FromEmailAddress: from,
           Destination: { ToAddresses: [to] },
-          Content: { Simple: { Subject: { Data: subject }, Body: { Text: { Data: text }, Html: { Data: html } } } },
+          Content: {
+            Simple: {
+              Subject: { Data: subject, Charset: 'UTF-8' },
+              Body: { Text: { Data: text, Charset: 'UTF-8' }, Html: { Data: html, Charset: 'UTF-8' } },
+              Headers: Object.entries(headers ?? {}).map(([Name, Value]) => ({ Name, Value })),
+            },
+          },
         }),
       );
     },
