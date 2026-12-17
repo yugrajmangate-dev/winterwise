@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-17, 11:10 IST
+Last updated: 2026-12-17, 11:45 IST
 
 ## Done (Dec 17)
 - Repo, docs and plan (`docs/PLAN.md`).
@@ -16,14 +16,15 @@ Last updated: 2026-12-17, 11:10 IST
 - **Saved trips** (`service/trips.ts`): `POST /trips`, `GET /trips/{id}`, `POST /trips/{id}/recheck` (max once per 10 min); EventBridge Scheduler one-time re-checks at 8 PM the evening before and 2 h before; SES email with the fresh answer. Local stand-ins log instead. DynamoDB store tested against DynamoDB Local.
 - SAM template now has the DynamoDB table (with TTL), trips and re-check functions, the Scheduler role, Bedrock and SES permissions. `sam validate --lint` and `sam build` pass; functions run in local Lambda containers.
 - Web app: "Remind me" card, saved-trip view via `?trip=<id>`, "Check again now". Checked in Chrome.
-- 66 backend tests pass; backend and frontend type-check; frontend builds.
+- Forecast cache per 0.1° cell (30 min) and airport cache per area (10 min): repeat plan 1.6 s → 0.3 s.
+- Amazon Location Service routes (`ROUTE_PROVIDER=amazon`, default in the SAM template) with OSRM fallback.
+- Deploy config: `samconfig.toml` (Mumbai), `amplify.yml`, `docs/DEPLOY.md`. README has the architecture diagram.
+- 75 backend tests pass; backend and frontend type-check; frontend builds.
 
 ## Next
 1. Deploy when the team AWS account is ready: `sam deploy` (Mumbai), verify an SES sender, pick the Bedrock model, Amplify Hosting for the web app.
-2. Weather cache in DynamoDB (speeds up repeat plans, protects the free APIs).
-3. Amazon Location routes as the deployed route source (OSRM stays as fallback).
-4. UI polish (teammate), mobile layout check, loading state.
-5. README architecture diagram, demo video script, writeup draft.
+2. UI polish (teammate), mobile layout check, loading state.
+3. Record the demo once deployed (script drafted outside the repo).
 
 ## Waiting on
 - Team AWS account (teammate is creating it). Until then everything runs locally.
