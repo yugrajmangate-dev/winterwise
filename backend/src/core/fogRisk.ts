@@ -93,7 +93,8 @@ export function fogRisk(w: HourWeather): FogRisk {
 
   const wp = windPoints(w.windKmh);
   if (wp > 0) {
-    parts.push({ points: wp, reason: `nearly calm wind (${Math.round(w.windKmh)} km/h)` });
+    const word = w.windKmh <= 6 ? 'nearly calm wind' : 'light wind';
+    parts.push({ points: wp, reason: `${word} (${Math.round(w.windKmh)} km/h)` });
   } else if (wp < 0) {
     parts.push({ points: wp, reason: `strong wind (${Math.round(w.windKmh)} km/h) mixes fog away` });
   }
