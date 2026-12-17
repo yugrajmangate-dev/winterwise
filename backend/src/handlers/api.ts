@@ -5,6 +5,7 @@
  */
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from 'aws-lambda';
 import { bedrockExplainer } from '../adapters/bedrock';
+import { cachedByPoint, TtlCache } from '../adapters/cache';
 import {
   dynamoStore, eventBridgeScheduler, logMailer, logScheduler, memoryStore, sesMailer,
 } from '../adapters/tripInfra';
@@ -13,6 +14,7 @@ import { latestAirportReports } from '../adapters/airports';
 import { UpstreamError } from '../adapters/http';
 import { osrm } from '../adapters/route';
 import { hourlyForecasts } from '../adapters/weather';
+import type { PointForecast } from '../core/planner';
 import { BadRequest, parsePlanRequest, planTrip, type PlanDeps } from '../service/planTrip';
 import { createTrip, publicTrip, recheckTrip, type TripDeps } from '../service/trips';
 
@@ -33,10 +35,29 @@ function json(statusCode: number, body: unknown): APIGatewayProxyStructuredResul
 const BEDROCK_MODEL_ID = process.env.BEDROCK_MODEL_ID;
 const explain = BEDROCK_MODEL_ID ? bedrockExplainer(BEDROCK_MODEL_ID) : undefined;
 
+// Forecasts change once an hour at most; airport reports every 30 minutes.
+const forecastCache = cachedByPoint((pts) => hourlyForecasts(pts), new TtlCache<PointForecast>(30 * 60 * 1000));
+const airportCache = new TtlCache<Awaited<ReturnType<typeof latestAirportReports>>>(10 * 60 * 1000, 200);
+async function cachedAirports(box: Parameters<typeof latestAirportReports>[0]) {
+  // Round the box outwards to half a degree so nearby routes share one call.
+  const b = {
+    minLat: Math.floor(box.minLat * 2) / 2,
+    minLon: Math.floor(box.minLon * 2) / 2,
+    maxLat: Math.ceil(box.maxLat * 2) / 2,
+    maxLon: Math.ceil(box.maxLon * 2) / 2,
+  };
+  const key = `${b.minLat},${b.minLon},${b.maxLat},${b.maxLon}`;
+  const hit = airportCache.get(key);
+  if (hit) return hit;
+  const r = await latestAirportReports(b);
+  if (r.length) airportCache.set(key, r);
+  return r;
+}
+
 export const defaultDeps = (): PlanDeps => ({
   routes: osrm,
-  forecasts: (pts) => hourlyForecasts(pts),
-  airports: (box) => latestAirportReports(box),
+  forecasts: forecastCache,
+  airports: cachedAirports,
   ...(explain ? { explain } : {}),
   now: () => Math.floor(Date.now() / 1000),
 });
