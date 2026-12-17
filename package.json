@@ -7,10 +7,11 @@
   ],
   "scripts": {
     "test": "npm test --workspace backend",
-    "typecheck": "npm run typecheck --workspace backend",
+    "typecheck": "npm run typecheck --workspace backend && npm run typecheck --workspace frontend",
     "dev:api": "npm run dev --workspace backend",
     "dev:web": "npm run dev --workspace frontend",
     "build:aws": "PATH=\"$PWD/node_modules/.bin:$PATH\" SAM_CLI_TELEMETRY=0 sam build",
-    "local:aws": "DOCKER_HOST=\"unix://$HOME/.colima/default/docker.sock\" SAM_CLI_TELEMETRY=0 sam local start-api --port 3001"
+    "local:aws": "DOCKER_HOST=\"unix://$HOME/.colima/default/docker.sock\" SAM_CLI_TELEMETRY=0 sam local start-api --port 3001",
+    "build:web": "npm run build --workspace frontend"
   }
 }
