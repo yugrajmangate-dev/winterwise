@@ -1,0 +1,11 @@
+{
+  "name": "winterwise",
+  "private": true,
+  "workspaces": ["backend", "frontend"],
+  "scripts": {
+    "test": "npm test --workspace backend",
+    "typecheck": "npm run typecheck --workspace backend",
+    "dev:api": "npm run dev --workspace backend",
+    "dev:web": "npm run dev --workspace frontend"
+  }
+}
