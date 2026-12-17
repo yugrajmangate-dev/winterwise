@@ -35,3 +35,23 @@ export async function searchPlaces(q: string, signal?: AbortSignal): Promise<Pla
   const r = await call<{ places: Place[] }>(`/places?q=${encodeURIComponent(q)}`, { signal });
   return r.places;
 }
+
+export type PublicTrip = Omit<import('../../../backend/src/service/tripTypes').Trip, 'email'> & { email: string };
+
+export function saveTrip(from: Spot, to: Spot, plannedStartS: number, email: string) {
+  return call<{ trip: PublicTrip; plan: PlanResponse }>('/trips', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ from, to, plannedStart: plannedStartS, email }),
+  });
+}
+
+export function getTrip(id: string) {
+  return call<{ trip: PublicTrip }>(`/trips/${encodeURIComponent(id)}`);
+}
+
+export function recheckNow(id: string) {
+  return call<{ trip: PublicTrip; changed: boolean; plan: PlanResponse }>(`/trips/${encodeURIComponent(id)}/recheck`, {
+    method: 'POST',
+  });
+}

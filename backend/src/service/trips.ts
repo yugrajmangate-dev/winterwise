@@ -1,0 +1,131 @@
+/**
+ * Saved trips: plan now, then re-check automatically the evening before and
+ * two hours before the start, and email the family the fresh answer.
+ */
+import { randomUUID } from 'node:crypto';
+import { formatIst } from '../core/time';
+import { BadRequest, parsePlanRequest, planTrip, type PlanDeps, type PlanResponse } from './planTrip';
+import type { CheckSummary, Trip } from './tripTypes';
+
+export type { CheckSummary, Trip } from './tripTypes';
+
+export interface TripStore {
+  put(t: Trip): Promise<void>;
+  get(id: string): Promise<Trip | null>;
+}
+
+export interface Scheduler {
+  /** Ask for `recheck(tripId)` to run at `atS`. */
+  scheduleRecheck(tripId: string, atS: number, label: string): Promise<void>;
+}
+
+export interface Mailer {
+  send(to: string, subject: string, text: string, html: string): Promise<void>;
+}
+
+export interface TripDeps extends PlanDeps {
+  store: TripStore;
+  scheduler: Scheduler;
+  mailer: Mailer;
+  /** Base URL of the web app, for links in emails. */
+  appUrl: string;
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MIN_LEAD_S = 10 * 60;
+
+function summarise(p: PlanResponse, nowS: number): CheckSummary {
+  const { planned, best, confidence } = p.result;
+  return {
+    checkedAtS: nowS,
+    bestStartS: best.startS,
+    plannedHighKm: planned.highKm,
+    plannedFogKm: planned.highKm + planned.mediumKm,
+    bestFogKm: best.highKm + best.mediumKm,
+    confidence,
+    answerEn: p.answer.en,
+    answerHi: p.answer.hi,
+  };
+}
+
+/** The evening before (8 PM India time on the previous day) and 2 hours before the start. */
+export function recheckTimes(plannedStartS: number, nowS: number): { atS: number; label: string }[] {
+  const ist = 5.5 * 3600;
+  const startDayMidnightIst = Math.floor((plannedStartS + ist) / 86400) * 86400 - ist;
+  const eveningBefore = startDayMidnightIst - 4 * 3600; // 20:00 IST the day before
+  const twoHoursBefore = plannedStartS - 2 * 3600;
+  const out: { atS: number; label: string }[] = [];
+  if (eveningBefore > nowS + MIN_LEAD_S && eveningBefore < twoHoursBefore - 3600) out.push({ atS: eveningBefore, label: 'evening' });
+  if (twoHoursBefore > nowS + MIN_LEAD_S) out.push({ atS: twoHoursBefore, label: 'before' });
+  return out;
+}
+
+/** Did the advice change enough to tell the family? */
+export function adviceChanged(prev: CheckSummary, next: CheckSummary): boolean {
+  return (
+    Math.abs(prev.bestStartS - next.bestStartS) >= 30 * 60 ||
+    Math.abs(prev.plannedHighKm - next.plannedHighKm) >= 20 ||
+    (prev.bestFogKm === 0) !== (next.bestFogKm === 0)
+  );
+}
+
+export async function createTrip(body: unknown, deps: TripDeps): Promise<{ trip: Trip; plan: PlanResponse }> {
+  const nowS = deps.now();
+  const req = parsePlanRequest(body, nowS);
+  const email = String((body as { email?: unknown }).email ?? '').trim();
+  if (!EMAIL_RE.test(email) || email.length > 200) throw new BadRequest('Please give a valid email address for the reminder.');
+
+  const plan = await planTrip(req, deps);
+  const times = recheckTimes(req.plannedStartS, nowS);
+  const trip: Trip = {
+    id: randomUUID(),
+    from: req.from,
+    to: req.to,
+    plannedStartS: req.plannedStartS,
+    email,
+    createdAtS: nowS,
+    rechecksAtS: times.map((t) => t.atS),
+    checks: [summarise(plan, nowS)],
+    expiresAtS: req.plannedStartS + 2 * 86400,
+  };
+  await deps.store.put(trip);
+  for (const t of times) await deps.scheduler.scheduleRecheck(trip.id, t.atS, t.label);
+  return { trip, plan };
+}
+
+/** Public view of a trip: never send the email address back. */
+export function publicTrip(t: Trip) {
+  const { email: _email, ...rest } = t;
+  return { ...rest, email: t.email.replace(/^(.).*(@.*)$/, '$1…$2') };
+}
+
+export function emailFor(trip: Trip, check: CheckSummary, changed: boolean, appUrl: string) {
+  const subject = changed
+    ? `WinterWise: fog advice changed for ${trip.from.name} → ${trip.to.name}, leave at ${formatIst(check.bestStartS)}`
+    : `WinterWise: still leave at ${formatIst(check.bestStartS)} for ${trip.from.name} → ${trip.to.name}`;
+  const link = `${appUrl.replace(/\/$/, '')}/?trip=${trip.id}`;
+  const text = `${check.answerEn}\n\n${check.answerHi}\n\nSee the map: ${link}\n\nWinterWise is a guide, not a guarantee. Drive slowly in fog.`;
+  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const html = `<div style="font-family:system-ui,sans-serif;max-width:560px">
+<h2 style="margin:0 0 8px">${changed ? 'Fog advice changed' : 'Fog check: no big change'}</h2>
+<p style="font-size:18px;margin:0 0 12px"><b>Leave at ${formatIst(check.bestStartS)}</b> · ${esc(trip.from.name)} → ${esc(trip.to.name)}</p>
+<p>${esc(check.answerEn)}</p><p lang="hi">${esc(check.answerHi)}</p>
+<p><a href="${link}">See the fog map</a></p>
+<p style="color:#64748b;font-size:12px">WinterWise is a guide, not a guarantee. Drive slowly in fog.</p></div>`;
+  return { subject, text, html };
+}
+
+export async function recheckTrip(id: string, deps: TripDeps): Promise<{ trip: Trip; changed: boolean; plan: PlanResponse }> {
+  const trip = await deps.store.get(id);
+  if (!trip) throw new BadRequest('Trip not found.');
+  const nowS = deps.now();
+  const plan = await planTrip({ from: trip.from, to: trip.to, plannedStartS: trip.plannedStartS }, deps);
+  const check = summarise(plan, nowS);
+  const prev = trip.checks[trip.checks.length - 1];
+  const changed = prev ? adviceChanged(prev, check) : true;
+  trip.checks = [...trip.checks, check].slice(-10);
+  await deps.store.put(trip);
+  const mail = emailFor(trip, check, changed, deps.appUrl);
+  await deps.mailer.send(trip.email, mail.subject, mail.text, mail.html);
+  return { trip, changed, plan };
+}

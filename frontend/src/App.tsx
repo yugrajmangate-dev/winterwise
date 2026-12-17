@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import AnswerCard from './components/AnswerCard';
 import MapView from './components/MapView';
 import StartChart from './components/StartChart';
+import ReminderCard from './components/ReminderCard';
 import TripForm from './components/TripForm';
-import { planTrip, type PlanResponse, type Spot } from './lib/api';
+import { getTrip, planTrip, type PlanResponse, type PublicTrip, type Spot } from './lib/api';
 
 export default function App() {
   const [plan, setPlan] = useState<PlanResponse | null>(null);
@@ -11,19 +12,41 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const run = async (from: Spot, to: Spot, start: Date) => {
+  const [trip, setTrip] = useState<PublicTrip | null>(null);
+
+  const show = (p: PlanResponse) => {
+    setPlan(p);
+    setSelected(Math.max(0, p.result.options.findIndex((o) => o.startS === p.result.best.startS)));
+  };
+
+  const run = async (from: Spot, to: Spot, start: Date, keepTrip = false) => {
     setBusy(true);
     setError(null);
+    if (!keepTrip) {
+      setTrip(null);
+      window.history.replaceState(null, '', window.location.pathname);
+    }
     try {
-      const p = await planTrip(from, to, start);
-      setPlan(p);
-      setSelected(Math.max(0, p.result.options.findIndex((o) => o.startS === p.result.best.startS)));
+      show(await planTrip(from, to, start));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Something went wrong.');
     } finally {
       setBusy(false);
     }
   };
+
+  // Open a saved trip from a reminder email link: ?trip=<id>
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('trip');
+    if (!id) return;
+    getTrip(id)
+      .then(({ trip: t }) => {
+        setTrip(t);
+        return run(t.from, t.to, new Date(t.plannedStartS * 1000), true);
+      })
+      .catch((e) => setError(e instanceof Error ? e.message : 'Could not open the saved trip.'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const option = plan?.result.options[selected] ?? plan?.result.best ?? null;
 
@@ -46,6 +69,15 @@ export default function App() {
         {plan && option && (
           <>
             <AnswerCard plan={plan} selected={option} />
+            <ReminderCard
+              plan={plan}
+              trip={trip}
+              onSaved={setTrip}
+              onRechecked={(t, p) => {
+                setTrip(t);
+                show(p);
+              }}
+            />
             <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <StartChart
                 options={plan.result.options}

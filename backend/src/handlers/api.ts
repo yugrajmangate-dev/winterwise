@@ -5,12 +5,16 @@
  */
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from 'aws-lambda';
 import { bedrockExplainer } from '../adapters/bedrock';
+import {
+  dynamoStore, eventBridgeScheduler, logMailer, logScheduler, memoryStore, sesMailer,
+} from '../adapters/tripInfra';
 import { searchPlaces } from '../adapters/geocode';
 import { latestAirportReports } from '../adapters/airports';
 import { UpstreamError } from '../adapters/http';
 import { osrm } from '../adapters/route';
 import { hourlyForecasts } from '../adapters/weather';
 import { BadRequest, parsePlanRequest, planTrip, type PlanDeps } from '../service/planTrip';
+import { createTrip, publicTrip, recheckTrip, type TripDeps } from '../service/trips';
 
 const CORS = {
   'Access-Control-Allow-Origin': process.env.ALLOWED_ORIGIN ?? '*',
@@ -79,3 +83,78 @@ export async function placesHandler(event: APIGatewayProxyEventV2): Promise<APIG
 /** Lambda entry points. Lambda passes (event, context): keep the context away from the deps argument. */
 export const plan = (event: APIGatewayProxyEventV2) => planHandler(event);
 export const places = (event: APIGatewayProxyEventV2) => placesHandler(event);
+
+// ---- Saved trips ----------------------------------------------------------
+
+const env = process.env;
+const store = env.TRIPS_TABLE ? dynamoStore(env.TRIPS_TABLE, env.DYNAMODB_ENDPOINT || undefined) : memoryStore();
+const scheduler =
+  env.RECHECK_FUNCTION_ARN && env.SCHEDULER_ROLE_ARN
+    ? eventBridgeScheduler(env.RECHECK_FUNCTION_ARN, env.SCHEDULER_ROLE_ARN)
+    : logScheduler();
+const mailer = env.SENDER_EMAIL ? sesMailer(env.SENDER_EMAIL) : logMailer();
+
+export const tripDeps = (): TripDeps => ({
+  ...defaultDeps(),
+  store,
+  scheduler,
+  mailer,
+  appUrl: env.APP_URL ?? 'http://localhost:5173',
+});
+
+/** A manual "check again now" is allowed once every 10 minutes per trip (it sends an email). */
+const MANUAL_GAP_S = 10 * 60;
+
+function parseBody(event: APIGatewayProxyEventV2): unknown {
+  try {
+    const raw = event.isBase64Encoded && event.body ? Buffer.from(event.body, 'base64').toString() : event.body;
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    throw new BadRequest('Body is not valid JSON.');
+  }
+}
+
+export async function tripsHandler(
+  event: APIGatewayProxyEventV2,
+  deps: TripDeps = tripDeps(),
+): Promise<APIGatewayProxyStructuredResultV2> {
+  const method = event.requestContext?.http?.method ?? 'GET';
+  const path = event.rawPath ?? '';
+  const id = event.pathParameters?.id ?? path.match(/^\/trips\/([\w-]+)/)?.[1];
+  try {
+    if (method === 'POST' && !id) {
+      const { trip, plan } = await createTrip(parseBody(event), deps);
+      return json(201, { trip: publicTrip(trip), plan });
+    }
+    if (!id || !/^[\w-]{8,64}$/.test(id)) throw new BadRequest('Trip id is missing or malformed.');
+    if (method === 'GET') {
+      const trip = await deps.store.get(id);
+      if (!trip) return json(404, { error: 'Trip not found.' });
+      return json(200, { trip: publicTrip(trip) });
+    }
+    if (method === 'POST' && path.endsWith('/recheck')) {
+      const trip = await deps.store.get(id);
+      if (!trip) return json(404, { error: 'Trip not found.' });
+      const last = trip.checks[trip.checks.length - 1];
+      if (last && deps.now() - last.checkedAtS < MANUAL_GAP_S) {
+        throw new BadRequest('This trip was checked a few minutes ago. Try again in 10 minutes.');
+      }
+      const r = await recheckTrip(id, deps);
+      return json(200, { trip: publicTrip(r.trip), changed: r.changed, plan: r.plan });
+    }
+    return json(404, { error: 'not found' });
+  } catch (e) {
+    return errorResponse(e);
+  }
+}
+
+/** Target of EventBridge Scheduler: { "tripId": "..." }. */
+export async function recheckHandler(event: { tripId?: string }) {
+  if (!event?.tripId) throw new Error('tripId missing');
+  const r = await recheckTrip(event.tripId, tripDeps());
+  console.log(JSON.stringify({ tripId: event.tripId, changed: r.changed, best: r.plan.result.best.startS }));
+  return { changed: r.changed };
+}
+
+export const trips = (event: APIGatewayProxyEventV2) => tripsHandler(event);
+export const recheck = (event: { tripId?: string }) => recheckHandler(event);

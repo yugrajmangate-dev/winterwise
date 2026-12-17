@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-17, 09:20 IST
+Last updated: 2026-12-17, 11:10 IST
 
 ## Done (Dec 17)
 - Repo, docs and plan (`docs/PLAN.md`).
@@ -10,14 +10,20 @@ Last updated: 2026-12-17, 09:20 IST
 - **API**: `POST /plan`, `GET /places`; adapters for OSRM routes, Open-Meteo forecasts and geocoding, aviationweather.gov airport reports.
 - **AWS SAM template** (HTTP API + 2 Lambdas, Node 22, arm64). `sam build` and `sam local start-api` tested in Lambda containers.
 - **Web app** (React, Vite, Tailwind, MapLibre): trip form with presets and place search, answer card with EN/हिंदी toggle and confidence, start-time chart + slider, route coloured by fog risk, live airport visibility markers. Checked in Chrome with real data (Delhi → Agra, Dec 18 5 AM: plan 189 km in fog, best 8:30 AM with 0 km).
-- 43 backend tests pass; backend and frontend type-check; frontend builds.
+- **Accuracy check** on last winter (`scripts/backtest.ts`, `docs/BACKTEST.md`): with day-ahead forecasts at 5 airports, model visibility caught 0% of 1,228 fog hours; WinterWise "high" caught 85% (one in three high warnings wrong).
+- **Fog-spell hint**: fog at the nearest airport the previous morning adds 15 points (a clear morning takes 15 away), read live from the last 36 h of airport reports.
+- **Bedrock answer rewrite** (`adapters/bedrock.ts`), off until `BEDROCK_MODEL_ID` is set; guarded so the model cannot add numbers or promise safety (falls back to the template).
+- **Saved trips** (`service/trips.ts`): `POST /trips`, `GET /trips/{id}`, `POST /trips/{id}/recheck` (max once per 10 min); EventBridge Scheduler one-time re-checks at 8 PM the evening before and 2 h before; SES email with the fresh answer. Local stand-ins log instead. DynamoDB store tested against DynamoDB Local.
+- SAM template now has the DynamoDB table (with TTL), trips and re-check functions, the Scheduler role, Bedrock and SES permissions. `sam validate --lint` and `sam build` pass; functions run in local Lambda containers.
+- Web app: "Remind me" card, saved-trip view via `?trip=<id>`, "Check again now". Checked in Chrome.
+- 66 backend tests pass; backend and frontend type-check; frontend builds.
 
 ## Next
-1. Backtest against last winter's airport reports (accuracy numbers for README and video).
-2. Save trip + evening re-check: DynamoDB, EventBridge Scheduler, SES (works locally with DynamoDB Local; email needs the AWS account).
-3. Bedrock explanation adapter (switches on when the AWS account is ready; template stays as fallback).
-4. Deploy: `sam deploy` for the API, Amplify Hosting for the web app.
-5. UI polish (teammate), mobile layout check, loading skeletons.
+1. Deploy when the team AWS account is ready: `sam deploy` (Mumbai), verify an SES sender, pick the Bedrock model, Amplify Hosting for the web app.
+2. Weather cache in DynamoDB (speeds up repeat plans, protects the free APIs).
+3. Amazon Location routes as the deployed route source (OSRM stays as fallback).
+4. UI polish (teammate), mobile layout check, loading state.
+5. README architecture diagram, demo video script, writeup draft.
 
 ## Waiting on
 - Team AWS account (teammate is creating it). Until then everything runs locally.

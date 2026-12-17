@@ -2,6 +2,23 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: WinterWise - fog-aware departure planner for highway drives in India
 
+Parameters:
+  BedrockModelId:
+    Type: String
+    Default: ''
+    Description: Bedrock model or inference profile id for the answer rewrite. Empty = template answers only.
+  SenderEmail:
+    Type: String
+    Default: ''
+    Description: SES-verified sender address for re-check emails. Empty = emails are only logged.
+  AppUrl:
+    Type: String
+    Default: http://localhost:5173
+    Description: Public URL of the web app, used in email links and CORS.
+
+Conditions:
+  UseSes: !Not [!Equals [!Ref SenderEmail, '']]
+
 Globals:
   Function:
     Runtime: nodejs22.x
@@ -12,6 +29,10 @@ Globals:
       Variables:
         NODE_OPTIONS: --enable-source-maps
         ALLOWED_ORIGIN: '*'
+        BEDROCK_MODEL_ID: !Ref BedrockModelId
+        SENDER_EMAIL: !Ref SenderEmail
+        APP_URL: !Ref AppUrl
+        TRIPS_TABLE: !Ref TripsTable
 
 Resources:
   Api:
@@ -22,12 +43,31 @@ Resources:
         AllowMethods: [GET, POST, OPTIONS]
         AllowHeaders: [content-type]
 
+  TripsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: expiresAtS
+        Enabled: true
+
   PlanFunction:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: backend/
       Handler: api.plan
       Description: Plans the fog-safest start time for a route
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [bedrock:InvokeModel, bedrock:InvokeModelWithResponseStream]
+              Resource: '*'
       Events:
         Plan:
           Type: HttpApi
@@ -35,13 +75,14 @@ Resources:
             ApiId: !Ref Api
             Path: /plan
             Method: POST
-    Metadata:
+    Metadata: &esbuild
       BuildMethod: esbuild
       BuildProperties:
         Minify: false
         Target: es2022
         Sourcemap: true
         EntryPoints: [src/handlers/api.ts]
+        External: ['@aws-sdk/*']
 
   PlacesFunction:
     Type: AWS::Serverless::Function
@@ -57,15 +98,103 @@ Resources:
             ApiId: !Ref Api
             Path: /places
             Method: GET
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: false
-        Target: es2022
-        Sourcemap: true
-        EntryPoints: [src/handlers/api.ts]
+    Metadata: *esbuild
+
+  TripsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/
+      Handler: api.trips
+      Description: Saves trips, schedules re-checks, manual re-check
+      Environment:
+        Variables:
+          RECHECK_FUNCTION_ARN: !GetAtt RecheckFunction.Arn
+          SCHEDULER_ROLE_ARN: !GetAtt SchedulerRole.Arn
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TripsTable
+        - Statement:
+            - Effect: Allow
+              Action: [scheduler:CreateSchedule]
+              Resource: !Sub arn:${AWS::Partition}:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/default/ww-*
+            - Effect: Allow
+              Action: [iam:PassRole]
+              Resource: !GetAtt SchedulerRole.Arn
+            - Effect: Allow
+              Action: [bedrock:InvokeModel]
+              Resource: '*'
+            - !If
+              - UseSes
+              - Effect: Allow
+                Action: [ses:SendEmail]
+                Resource: '*'
+              - !Ref AWS::NoValue
+      Events:
+        Create:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /trips
+            Method: POST
+        Get:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /trips/{id}
+            Method: GET
+        Recheck:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /trips/{id}/recheck
+            Method: POST
+    Metadata: *esbuild
+
+  RecheckFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/
+      Handler: api.recheck
+      Description: Runs a saved trip's plan again and emails the result (called by EventBridge Scheduler)
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TripsTable
+        - Statement:
+            - Effect: Allow
+              Action: [bedrock:InvokeModel]
+              Resource: '*'
+            - !If
+              - UseSes
+              - Effect: Allow
+                Action: [ses:SendEmail]
+                Resource: '*'
+              - !Ref AWS::NoValue
+    Metadata: *esbuild
+
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal: { Service: scheduler.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: invoke-recheck
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt RecheckFunction.Arn
 
 Outputs:
   ApiUrl:
     Description: Base URL of the WinterWise API
     Value: !Sub https://${Api}.execute-api.${AWS::Region}.amazonaws.com
+  TripsTableName:
+    Value: !Ref TripsTable
