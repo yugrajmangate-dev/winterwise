@@ -1,0 +1,33 @@
+# Deploying WinterWise
+
+Region: **ap-south-1 (Mumbai)**.
+
+## 1. API (AWS SAM)
+```bash
+aws sso login                      # or any credentials for the team account
+npm ci
+npm run build:aws                  # sam build with the project's esbuild
+sam deploy --parameter-overrides \
+  RouteProvider=amazon \
+  BedrockModelId=<model or inference profile id> \
+  SenderEmail=<SES-verified address> \
+  AppUrl=<Amplify URL>
+```
+The `ApiUrl` output is the API base URL.
+
+Before the first deploy:
+- **Bedrock:** pick a model available to the account in Mumbai (an India or global cross-Region inference profile) and make sure it can be invoked. Leave `BedrockModelId` empty to use template answers only.
+- **SES:** verify the sender address (`aws sesv2 create-email-identity --email-identity <address>`). In the SES sandbox, recipients must be verified too.
+- **Amazon Location:** no setup; the functions call `geo-routes:CalculateRoutes` with their own role. If it fails for a route, OSRM is used.
+
+## 2. Web app (AWS Amplify Hosting)
+- Connect the GitHub repo in the Amplify console; it picks up `amplify.yml`.
+- Environment variable: `VITE_API_URL` = the `ApiUrl` output.
+- Redeploy the API with `AppUrl=<Amplify URL>` so email links point to it.
+
+## 3. Check
+- Open the Amplify URL, plan Delhi → Agra, save a trip with a verified email, press "Check again now", and confirm the email arrives.
+- CloudWatch Logs: `/aws/lambda/winterwise-*`.
+
+## Cost guard
+Set an AWS Budget of $5 with an email alert before deploying.
