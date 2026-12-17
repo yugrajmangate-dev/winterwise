@@ -28,7 +28,35 @@ Tested on last winter (Dec 2025 – Jan 2026) at 5 north-Indian airports, using 
 
 ## Architecture
 
-See [docs/PLAN.md](docs/PLAN.md) section 4. AWS: Lambda, API Gateway, DynamoDB, EventBridge Scheduler, SES, Bedrock, Amazon Location, Amplify; built and run with AWS SAM.
+```mermaid
+flowchart LR
+  U[Phone / browser] -->|web app| AMP[AWS Amplify Hosting]
+  U -->|POST /plan, /trips| API[API Gateway HTTP API]
+  API --> PL[Lambda: plan]
+  API --> TR[Lambda: trips]
+  PL & TR --> LOC[Amazon Location Service<br/>routes, OSRM fallback]
+  PL & TR --> OM[Open-Meteo forecasts]
+  PL & TR --> AW[Airport reports<br/>aviationweather.gov]
+  PL & TR --> BR[Amazon Bedrock<br/>plain English + Hindi answer]
+  TR --> DB[(DynamoDB: trips)]
+  TR --> SCH[EventBridge Scheduler<br/>8 PM evening before,<br/>2 h before start]
+  SCH --> RC[Lambda: re-check]
+  RC --> DB
+  RC --> SES[Amazon SES email]
+```
+
+| AWS service | What it does in WinterWise |
+|---|---|
+| Lambda + API Gateway | Plan a trip, save a trip, re-check it |
+| Amazon Location Service | Driving route between the two places (OSRM if it fails) |
+| Amazon Bedrock | Rewrites the answer in simple English and Hindi; a guard drops any reply that adds numbers or promises safety |
+| DynamoDB | Saved trips, deleted 2 days after the trip (TTL) |
+| EventBridge Scheduler | One-time re-checks at 8 PM the evening before and 2 hours before the start |
+| SES | Emails the fresh answer after each re-check |
+| Amplify Hosting | Hosts the web app |
+| AWS SAM | Builds, runs locally (`sam local`) and deploys everything from `template.yaml` |
+
+The fog score and the planner are plain functions in `backend/src/core` with no AWS code, so they are fully unit-tested. Deploy steps: [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Run locally
 
