@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RoutePoint } from '../src/core/geo';
 import type { AirportReport } from '../src/core/metar';
-import { plan, type PointForecast } from '../src/core/planner';
+import { plan, type PointForecast, type SegmentRisk } from '../src/core/planner';
 import { templateAnswer, fogStretches } from '../src/core/explain';
 
 // A 150 km straight route along the Yamuna Expressway area, 10 points, 2.5 h.
@@ -98,7 +98,10 @@ describe('plan', () => {
   it('confidence is medium within a day and low further out', () => {
     const r1 = plan({ points, forecasts: forecasts(5, 4, 9), plannedStartS: IST(5), nowS })!;
     expect(r1.confidence).toBe('medium');
-    const r2 = plan({ points, forecasts: forecasts(5, 4, 9), plannedStartS: IST(28), nowS: IST(-1) })!;
+    // Tomorrow 5 AM asked at 9 AM today (20 h ahead) is still medium.
+    const r3 = plan({ points, forecasts: forecasts(5, 4, 9), plannedStartS: IST(29), nowS: IST(9) })!;
+    expect(r3.confidence).toBe('medium');
+    const r2 = plan({ points, forecasts: forecasts(5, 4, 9), plannedStartS: IST(28), nowS: IST(-6) })!;
     expect(r2.confidence).toBe('low');
   });
 });
@@ -115,6 +118,20 @@ describe('explanation', () => {
   it('says the plan is fine when there is no fog', () => {
     const r = plan({ points, forecasts: forecasts(99, 4, 9), plannedStartS: IST(6), nowS })!;
     expect(templateAnswer(r, points).en).toMatch(/looks fine/);
+  });
+
+  it('keeps high and medium stretches apart', () => {
+    const segs: SegmentRisk[] = [
+      { fromKm: 0, toKm: 15, level: 'medium', score: 50, reasons: [], timeS: 0 },
+      { fromKm: 15, toKm: 30, level: 'high', score: 70, reasons: [], timeS: 1 },
+      { fromKm: 30, toKm: 45, level: 'high', score: 70, reasons: [], timeS: 2 },
+      { fromKm: 45, toKm: 60, level: 'low', score: 10, reasons: [], timeS: 3 },
+    ];
+    const st = fogStretches(segs, points);
+    expect(st.map((x) => [x.level, x.fromKm, x.toKm])).toEqual([
+      ['medium', 0, 15],
+      ['high', 15, 45],
+    ]);
   });
 
   it('merges neighbouring foggy stretches', () => {

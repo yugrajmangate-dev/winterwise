@@ -184,18 +184,19 @@ function summarise(startS: number, plannedStartS: number, segs: SegmentRisk[], d
   };
 }
 
-function confidenceFor(input: PlanInput, best: StartOption, bestSegs: SegmentRisk[]): {
+function confidenceFor(input: PlanInput, bestSegs: SegmentRisk[]): {
   confidence: Confidence;
   reason: string;
 } {
-  const leadH = (best.startS - input.nowS) / 3600;
+  // Judge by the planned start: that is the trip the family is deciding about.
+  const leadH = (input.plannedStartS - input.nowS) / 3600;
   if (bestSegs.some((s) => s.live)) {
     return { confidence: 'high', reason: 'live airport reports near the route back up the forecast' };
   }
-  if (leadH <= 24) {
+  if (leadH <= 30) {
     return {
       confidence: 'medium',
-      reason: 'fog forecasts for the next day are useful but can be wrong by a few hours or a few km',
+      reason: 'fog forecasts for the next 30 hours are useful but can be wrong by a few hours or a few km',
     };
   }
   return { confidence: 'low', reason: 'fog is hard to forecast more than a day ahead; check again the evening before' };
@@ -234,7 +235,7 @@ export function plan(input: PlanInput): PlanResult | null {
     if (better) best = o;
   }
   const bestSegments = segsByStart.get(best.startS) ?? plannedSegments;
-  const { confidence, reason } = confidenceFor(input, best, bestSegments);
+  const { confidence, reason } = confidenceFor(input, bestSegments);
 
   return {
     planned,

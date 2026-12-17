@@ -21,17 +21,16 @@ export interface FogStretch {
   toTownHi?: string;
 }
 
-/** Join neighbouring medium/high stretches into longer ones. */
+/** Join neighbouring stretches of the same risk level (medium or high) into longer ones. */
 export function fogStretches(segs: SegmentRisk[], points: RoutePoint[]): FogStretch[] {
   const out: FogStretch[] = [];
   const pointAtKm = (km: number) => points.reduce((a, b) => (Math.abs(b.km - km) < Math.abs(a.km - km) ? b : a));
   for (const s of segs) {
     if (s.level === 'low') continue;
     const last = out[out.length - 1];
-    if (last && Math.abs(last.toKm - s.fromKm) < 0.01) {
+    if (last && last.level === s.level && Math.abs(last.toKm - s.fromKm) < 0.01) {
       last.toKm = s.toKm;
       last.toS = s.timeS;
-      if (s.level === 'high') last.level = 'high';
     } else {
       out.push({ fromKm: s.fromKm, toKm: s.toKm, level: s.level, fromS: s.timeS, toS: s.timeS });
     }

@@ -1,0 +1,71 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: WinterWise - fog-aware departure planner for highway drives in India
+
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Architectures: [arm64]
+    MemorySize: 512
+    Timeout: 29
+    Environment:
+      Variables:
+        NODE_OPTIONS: --enable-source-maps
+        ALLOWED_ORIGIN: '*'
+
+Resources:
+  Api:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins: ['*']
+        AllowMethods: [GET, POST, OPTIONS]
+        AllowHeaders: [content-type]
+
+  PlanFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/
+      Handler: api.plan
+      Description: Plans the fog-safest start time for a route
+      Events:
+        Plan:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /plan
+            Method: POST
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: false
+        Target: es2022
+        Sourcemap: true
+        EntryPoints: [src/handlers/api.ts]
+
+  PlacesFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/
+      Handler: api.places
+      Description: Searches places in India
+      Timeout: 10
+      Events:
+        Places:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /places
+            Method: GET
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: false
+        Target: es2022
+        Sourcemap: true
+        EntryPoints: [src/handlers/api.ts]
+
+Outputs:
+  ApiUrl:
+    Description: Base URL of the WinterWise API
+    Value: !Sub https://${Api}.execute-api.${AWS::Region}.amazonaws.com
