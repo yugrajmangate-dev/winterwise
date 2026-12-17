@@ -25,7 +25,7 @@ Last updated: 2026-12-17, 15:50 IST
 
 ## Next
 1. Bedrock: blocked until AWS finishes verifying the new account (under 2 h); then pick the model and redeploy with `BedrockModelId`.
-1b. SES: verify a sender (and recipient, sandbox), redeploy with `SenderEmail`.
+- SES email live (sandbox; sender verified, Dec 17 15:50). Real re-check email sent through SES.
 2. UI polish (teammate), mobile layout check, loading state.
 3. Record the demo once deployed (script drafted outside the repo).
 

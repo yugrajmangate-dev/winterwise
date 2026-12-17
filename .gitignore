@@ -18,3 +18,4 @@ CLAUDE.md
 
 # local data dumps
 scripts/data/
+samconfig.local.toml

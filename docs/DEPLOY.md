@@ -5,6 +5,8 @@ Region: **ap-south-1 (Mumbai)**.
 Live (Dec 17, 2026): web https://main.d3om0hsjsj0yo0.amplifyapp.com · API https://9zfvpr9h9j.execute-api.ap-south-1.amazonaws.com
 
 ## 1. API (AWS SAM)
+Private settings (sender email) live in `samconfig.local.toml` (git-ignored): `sam deploy --config-file samconfig.local.toml`.
+
 ```bash
 aws sso login                      # or any credentials for the team account
 npm ci
