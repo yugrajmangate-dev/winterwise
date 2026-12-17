@@ -16,7 +16,7 @@ export default function StartChart({ options, selected, bestStartS, plannedStart
 
   return (
     <div>
-      <div className="mb-2 flex items-baseline justify-between">
+      <div className="mb-5 flex items-baseline justify-between">
         <h3 className="text-sm font-semibold">Fog on the way, by start time</h3>
         <div className="flex gap-3 text-xs text-slate-500">
           <span><i className="mr-1 inline-block h-2 w-2 rounded-sm bg-fog-high" />high</span>

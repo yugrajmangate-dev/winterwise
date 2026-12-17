@@ -51,8 +51,8 @@ export default function App() {
   const option = plan?.result.options[selected] ?? plan?.result.best ?? null;
 
   return (
-    <div className="flex h-full flex-col md:flex-row">
-      <aside className="w-full shrink-0 space-y-5 overflow-y-auto p-5 md:w-[440px]">
+    <div className="flex min-h-full flex-col md:h-full md:flex-row">
+      <aside className="w-full shrink-0 space-y-5 p-5 md:w-[440px] md:overflow-y-auto">
         <header>
           <h1 className="text-2xl font-extrabold tracking-tight">WinterWise</h1>
           <p className="text-slate-600">When should we leave? The start time with the least fog on your highway drive.</p>
@@ -95,7 +95,7 @@ export default function App() {
           </>
         )}
       </aside>
-      <main className="relative h-[55vh] flex-1 md:h-full">
+      <main className="relative order-first h-[45vh] shrink-0 md:order-none md:h-full md:flex-1">
         <MapView plan={plan} levels={option?.levels ?? null} />
       </main>
     </div>
