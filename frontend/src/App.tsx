@@ -90,7 +90,7 @@ export default function App() {
             <p className="text-xs leading-relaxed text-slate-500">
               Fog risk comes from forecast humidity, temperature, dew point and wind along the route, checked against live airport
               reports. It is a guide, not a guarantee: fog can form faster than any forecast. Forecast data: Open-Meteo. Airport
-              reports: aviationweather.gov. Route: OSRM. Map © OpenStreetMap contributors, OpenFreeMap.
+              reports: aviationweather.gov. Route: {plan?.route.source ?? "Amazon Location Service or OSRM"}. Map © OpenStreetMap contributors, OpenFreeMap.
             </p>
           </>
         )}

@@ -14,4 +14,4 @@ confirm_changeset = false
 fail_on_empty_changeset = false
 # Fill these at deploy time, e.g.
 #   sam deploy --parameter-overrides BedrockModelId=... SenderEmail=... AppUrl=https://...
-parameter_overrides = "RouteProvider=\"amazon\""
+parameter_overrides = "RouteProvider=\"amazon\" AppUrl=\"https://main.d3om0hsjsj0yo0.amplifyapp.com\""

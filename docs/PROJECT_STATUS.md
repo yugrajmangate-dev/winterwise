@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-17, 11:45 IST
+Last updated: 2026-12-17, 15:50 IST
 
 ## Done (Dec 17)
 - Repo, docs and plan (`docs/PLAN.md`).
@@ -19,10 +19,13 @@ Last updated: 2026-12-17, 11:45 IST
 - Forecast cache per 0.1° cell (30 min) and airport cache per area (10 min): repeat plan 1.6 s → 0.3 s.
 - Amazon Location Service routes (`ROUTE_PROVIDER=amazon`, default in the SAM template) with OSRM fallback.
 - Deploy config: `samconfig.toml` (Mumbai), `amplify.yml`, `docs/DEPLOY.md`. README has the architecture diagram.
+- **Deployed on AWS (Mumbai), Dec 17 15:30 IST.** Web: https://main.d3om0hsjsj0yo0.amplifyapp.com (Amplify Hosting, manual deploy). API: https://9zfvpr9h9j.execute-api.ap-south-1.amazonaws.com. Verified live: plan (routes from Amazon Location Service), places, save trip (DynamoDB item + 2 EventBridge schedules created), re-check Lambda invoked directly.
+- Fixed MapLibre worker in the production build (`setWorkerUrl` with Vite `?url`).
 - 75 backend tests pass; backend and frontend type-check; frontend builds.
 
 ## Next
-1. Deploy when the team AWS account is ready: `sam deploy` (Mumbai), verify an SES sender, pick the Bedrock model, Amplify Hosting for the web app.
+1. Bedrock: blocked until AWS finishes verifying the new account (under 2 h); then pick the model and redeploy with `BedrockModelId`.
+1b. SES: verify a sender (and recipient, sandbox), redeploy with `SenderEmail`.
 2. UI polish (teammate), mobile layout check, loading state.
 3. Record the demo once deployed (script drafted outside the repo).
 

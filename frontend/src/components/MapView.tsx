@@ -1,5 +1,9 @@
 import { useEffect, useRef } from 'react';
-import { Map as MlMap, Marker, NavigationControl, type GeoJSONSource } from 'maplibre-gl';
+import { Map as MlMap, Marker, NavigationControl, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl';
+import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+
+// The bundled build cannot find MapLibre's worker next to itself; point it at the copied file.
+setWorkerUrl(workerUrl);
 import type { PlanResponse } from '../lib/api';
 import { colorRoute } from '../lib/routeGeo';
 
