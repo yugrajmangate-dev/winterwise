@@ -12,6 +12,13 @@ Built for Winter Hacks (WeMakeDevs × AWS Builder Center), December 17–20, 202
 - Fog is patchy: on the night of Dec 15–16, 2026, Lucknow airport reported 200 m visibility while Delhi reported 1,500 m.
 - Global weather models' "visibility" output misses most of this fog. WinterWise uses a transparent fog-risk score built from what models do get right (temperature/dew-point gap, humidity, calm wind, time of night) plus live airport reports.
 
+## How accurate is it?
+
+Tested on last winter (Dec 2025 – Jan 2026) at 5 north-Indian airports, using forecasts made one day ahead ([full results](docs/BACKTEST.md)):
+
+- The weather model's own visibility output **never** forecast fog under 1 km in 1,228 foggy hours.
+- WinterWise's **high** risk level **caught 85% of fog hours**; one in three high warnings did not turn into fog at the airport.
+
 ## How it works
 
 1. Enter from, to and your planned start time.

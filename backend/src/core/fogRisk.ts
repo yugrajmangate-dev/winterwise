@@ -25,6 +25,11 @@ export interface HourWeather {
   modelVisibilityM?: number | null;
   /** WMO weather code from the model, if any (45 and 48 mean fog). */
   weatherCode?: number | null;
+  /**
+   * Did a nearby airport report fog on the previous morning? Fog in north India comes in
+   * spells of several days, so this is a strong hint. null/undefined when no airport is near.
+   */
+  fogPreviousMorning?: boolean | null;
 }
 
 export interface FogRisk {
@@ -37,6 +42,8 @@ export interface FogRisk {
 
 export const HIGH_AT = 65;
 export const MEDIUM_AT = 45;
+/** Chosen with last winter's airport records (see docs/BACKTEST.md). */
+export const PERSISTENCE_POINTS = 15;
 
 function spreadPoints(spread: number): number {
   if (spread <= 1.0) return 45;
@@ -114,6 +121,12 @@ export function fogRisk(w: HourWeather): FogRisk {
     } else if (w.modelVisibilityM < 3000) {
       parts.push({ points: 5, reason: `model visibility under 3 km` });
     }
+  }
+
+  if (w.fogPreviousMorning === true) {
+    parts.push({ points: PERSISTENCE_POINTS, reason: 'fog was reported nearby the previous morning' });
+  } else if (w.fogPreviousMorning === false) {
+    parts.push({ points: -PERSISTENCE_POINTS, reason: 'no fog reported nearby the previous morning' });
   }
 
   const raw = parts.reduce((sum, p) => sum + p.points, 0);

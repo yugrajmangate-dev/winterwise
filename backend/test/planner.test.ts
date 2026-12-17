@@ -109,6 +109,25 @@ describe('plan', () => {
   });
 });
 
+describe('fog-spell hint', () => {
+  it('a foggy previous morning at a nearby airport raises the next morning', () => {
+    // Borderline humid morning everywhere (medium-ish), no live window (asked the evening before).
+    const borderline: PointForecast[] = points.map(() => {
+      const times = Array.from({ length: HOURS }, (_, h) => T0 + h * 3600);
+      return { times, tempC: times.map(() => 9), dewPointC: times.map(() => 6.8), humidity: times.map(() => 86), windKmh: times.map(() => 5) };
+    });
+    const prevMorning = IST(-24 + 6); // 06:00 IST the day before the trip
+    const report = (vis: number): AirportReport => ({
+      station: 'VIDP', name: 'Delhi', lat: points[3]!.lat, lon: points[3]!.lon, timeS: prevMorning, visibilityM: vis,
+      fog: vis < 1000, weather: '', raw: '',
+    });
+    const withFog = plan({ points, forecasts: borderline, plannedStartS: IST(6), nowS: IST(-6), airports: [report(300)], windowAfterS: 0, windowBeforeS: 0 })!;
+    const clear = plan({ points, forecasts: borderline, plannedStartS: IST(6), nowS: IST(-6), airports: [report(6000)], windowAfterS: 0, windowBeforeS: 0 })!;
+    expect(withFog.planned.highKm).toBeGreaterThan(clear.planned.highKm);
+    expect(withFog.plannedSegments[3]!.reasons.join(' ')).toMatch(/previous morning/);
+  });
+});
+
 describe('explanation', () => {
   it('names the change of time in both languages', () => {
     const r = plan({ points, forecasts: forecasts(5, 4, 9), plannedStartS: IST(5), nowS })!;

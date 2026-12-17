@@ -6,7 +6,7 @@
  */
 import { fogRisk, type FogRisk } from './fogRisk';
 import { haversineKm, type RoutePoint } from './geo';
-import { shortAirportName, type AirportReport } from './metar';
+import { foggyMornings, istDay, latestPerStation, shortAirportName, type AirportReport, type StationMornings } from './metar';
 import { istHour } from './time';
 
 /** Hourly forecast for one route point, arrays aligned with `times` (UTC epoch seconds, hour start). */
@@ -47,6 +47,7 @@ export interface PlanInput {
   plannedStartS: number;
   /** "Now", used to drop start times in the past and to judge live reports. */
   nowS: number;
+  /** Airport reports from the last ~36 hours (several per station is fine). */
   airports?: AirportReport[];
   /** Options to compare, relative to the planned start. Defaults: 2 h before to 8 h after. */
   windowBeforeS?: number;
@@ -80,9 +81,30 @@ function hourIndex(f: PointForecast, t: number): number | null {
   return i;
 }
 
+const PERSISTENCE_RADIUS_KM = 60;
+
 export class RiskLookup {
   private cache = new Map<string, FogRisk | null>();
-  constructor(private forecasts: PointForecast[]) {}
+  constructor(
+    private forecasts: PointForecast[],
+    private points: RoutePoint[] = [],
+    private stations: StationMornings[] = [],
+  ) {}
+
+  /** Did the airport nearest to point `p` see fog on the morning before time `t`? null if unknown. */
+  fogPreviousMorning(p: number, t: number): boolean | null {
+    const pt = this.points[p];
+    if (!pt || this.stations.length === 0) return null;
+    const prevDay = istDay(t - 86400);
+    let best: { d: number; v: boolean } | null = null;
+    for (const s of this.stations) {
+      const v = s.mornings.get(prevDay);
+      if (v === undefined) continue;
+      const d = haversineKm(pt.lat, pt.lon, s.lat, s.lon);
+      if (d <= PERSISTENCE_RADIUS_KM && (!best || d < best.d)) best = { d, v };
+    }
+    return best ? best.v : null;
+  }
 
   /** Fog risk at route point `p` at time `t`, or null if the forecast does not cover that hour. */
   at(p: number, t: number): FogRisk | null {
@@ -100,6 +122,7 @@ export class RiskLookup {
       localHour: istHour(f.times[i]!),
       modelVisibilityM: f.visibilityM?.[i] ?? null,
       weatherCode: f.weatherCode?.[i] ?? null,
+      fogPreviousMorning: this.fogPreviousMorning(p, f.times[i]!),
     });
     this.cache.set(key, r);
     return r;
@@ -117,7 +140,7 @@ function applyLive(
   if (t - nowS > LIVE_WINDOW_S) return { risk };
   let nearest: AirportReport | null = null;
   let nearestKm = Infinity;
-  for (const a of airports) {
+  for (const a of latestPerStation(airports)) {
     if (Math.abs(a.timeS - nowS) > LIVE_WINDOW_S) continue;
     const d = haversineKm(point.lat, point.lon, a.lat, a.lon);
     if (d <= LIVE_RADIUS_KM && d < nearestKm) {
@@ -210,7 +233,7 @@ export function plan(input: PlanInput): PlanResult | null {
   const { points, plannedStartS, nowS } = input;
   if (points.length < 2) return null;
   const durationS = points[points.length - 1]!.offsetS;
-  const lookup = new RiskLookup(input.forecasts);
+  const lookup = new RiskLookup(input.forecasts, points, foggyMornings(input.airports ?? []));
   const before = input.windowBeforeS ?? 2 * 3600;
   const after = input.windowAfterS ?? 8 * 3600;
   const step = input.stepS ?? 30 * 60;

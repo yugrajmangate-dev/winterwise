@@ -74,3 +74,44 @@ export function parseAirportJson(rec: Record<string, unknown>): AirportReport | 
 export function shortAirportName(name: string): string {
   return (name.split(',')[0] ?? name).split('/')[0]!.trim();
 }
+
+/** India-date key "YYYY-MM-DD" for an epoch. */
+export function istDay(epochS: number): string {
+  return new Date((epochS + 5.5 * 3600) * 1000).toISOString().slice(0, 10);
+}
+
+export interface StationMornings {
+  station: string;
+  lat: number;
+  lon: number;
+  /** India date -> was there fog (visibility under 1 km or a fog code) between 00:00 and 10:59? */
+  mornings: Map<string, boolean>;
+}
+
+/** Group reports by station and record, for each morning they cover, whether fog was seen. */
+export function foggyMornings(reports: AirportReport[]): StationMornings[] {
+  const byStation = new Map<string, StationMornings>();
+  for (const r of reports) {
+    const hour = Math.floor((((r.timeS + 5.5 * 3600) % 86400) + 86400) % 86400 / 3600);
+    if (hour > 10) continue;
+    let st = byStation.get(r.station);
+    if (!st) {
+      st = { station: r.station, lat: r.lat, lon: r.lon, mornings: new Map() };
+      byStation.set(r.station, st);
+    }
+    const day = istDay(r.timeS);
+    const foggy = r.fog || (r.visibilityM !== null && r.visibilityM < 1000);
+    st.mornings.set(day, (st.mornings.get(day) ?? false) || foggy);
+  }
+  return [...byStation.values()];
+}
+
+/** Newest report per station. */
+export function latestPerStation(reports: AirportReport[]): AirportReport[] {
+  const m = new Map<string, AirportReport>();
+  for (const r of reports) {
+    const prev = m.get(r.station);
+    if (!prev || r.timeS > prev.timeS) m.set(r.station, r);
+  }
+  return [...m.values()];
+}

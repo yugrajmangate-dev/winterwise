@@ -72,4 +72,13 @@ describe('fogRisk basics', () => {
     expect(levelFor(44)).toBe('low');
     expect(levelFor(45)).toBe('medium');
   });
+
+  it('fog the previous morning nearby adds points, a clear previous morning takes them away', () => {
+    const base = { tempC: 9, dewPointC: 7, humidity: 88, windKmh: 4, localHour: 6 };
+    const plain = fogRisk(base).score;
+    expect(fogRisk({ ...base, fogPreviousMorning: true }).score).toBe(plain + 15);
+    expect(fogRisk({ ...base, fogPreviousMorning: false }).score).toBe(plain - 15);
+    expect(fogRisk({ ...base, fogPreviousMorning: null }).score).toBe(plain);
+    expect(fogRisk({ ...base, fogPreviousMorning: true }).reasons.join(' ')).toMatch(/previous morning/);
+  });
 });

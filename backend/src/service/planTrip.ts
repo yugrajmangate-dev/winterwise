@@ -5,7 +5,7 @@
  */
 import { templateAnswer, fogStretches, type Answer, type FogStretch } from '../core/explain';
 import { sampleRoute, type LonLat, type RoutePoint } from '../core/geo';
-import type { AirportReport } from '../core/metar';
+import { latestPerStation, type AirportReport } from '../core/metar';
 import { plan, type PlanResult, type PointForecast } from '../core/planner';
 import { thinLine, type RouteProvider } from '../adapters/route';
 
@@ -137,7 +137,7 @@ export async function planTrip(req: PlanRequest, deps: PlanDeps): Promise<PlanRe
     result,
     plannedStretches,
     bestStretches,
-    airports,
+    airports: latestPerStation(airports),
     answer,
     generatedAtS: nowS,
   };
