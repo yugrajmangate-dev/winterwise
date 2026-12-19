@@ -41,7 +41,8 @@ Last updated: 2026-12-19, 15:30 IST
 - **Other roads**: Amazon Location `MaxAlternatives` (OSRM alternatives as fallback); each road planned with the same planner, named by a town only it passes ("via Kanpur"), drawn dashed on the map. Delhi→Agra and Delhi→Chandigarh return one road on OSRM; Lucknow→Agra returns a second.
 - **Drive mode**: live position dot, km done/left, next fog stretch ahead for the chosen start; **Start from my location**.
 - Checked at 390 px wide in every section with a real plan: no sideways scroll.
-- 98 backend tests pass; type-check clean; web build passes.
+- 99 backend tests pass; type-check clean; web build passes.
+- **Deployed Dec 19 ~16:10 IST** (backend stack + Amplify deploy 6). Live checks: `/plan` on three corridors uses Amazon Location with real alternatives and returns a timeline; `/reports` GET and validation work; web planner shows other roads on the map. A real report was not posted to production on purpose.
 
 ## Next
 1. Bedrock: blocked until AWS finishes verifying the new account (under 2 h); then pick the model and redeploy with `BedrockModelId`.

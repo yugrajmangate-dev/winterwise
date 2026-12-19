@@ -29,3 +29,5 @@
 - **Alternatives are planned, not just drawn.** Each road goes through the same planner and forecast cache; roads over 1.35× the main distance are dropped.
 - **Route progress uses the drawn line** (≈1 km apart), not the 15 km forecast points, otherwise a car between two points looks up to 7.5 km off the route.
 - Chrome's window could not be resized below ~600 px, so the 390 px check ran in a same-origin iframe and measured overflow with JS.
+- **Outage, Dec 19 ~16:05 IST, about 3 minutes.** Plain `sam build` failed (esbuild not on PATH), the chained `sam deploy` still ran and uploaded unbuilt TypeScript, so every API call returned 500. Fixed by rebuilding with `npm run build:aws` and redeploying. `npm run deploy:aws` now chains test → build → deploy with `&&`.
+- **Amazon Location returns alternatives on all three test corridors** (Delhi→Agra 3, Lucknow→Agra 2, Delhi→Chandigarh 3) where OSRM gives one. Near-copies of the main road are dropped (≥ 85% of the road within 2 km of it).

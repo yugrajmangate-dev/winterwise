@@ -5,7 +5,7 @@ Region: **ap-south-1 (Mumbai)**.
 Live (Dec 17, 2026): web https://main.d3om0hsjsj0yo0.amplifyapp.com · API https://9zfvpr9h9j.execute-api.ap-south-1.amazonaws.com
 
 ## 1. API (AWS SAM)
-Private settings (sender email) live in `samconfig.local.toml` (git-ignored): `sam deploy --config-file samconfig.local.toml`.
+Private settings (sender email) live in `samconfig.local.toml` (git-ignored). Deploy with `npm run deploy:aws`: it runs the tests and the build first and stops if either fails. Never run plain `sam build` (it cannot find esbuild) followed by `sam deploy`: a failed build leaves an empty `.aws-sam/build`, and the deploy then uploads raw TypeScript.
 
 ```bash
 aws sso login                      # or any credentials for the team account
