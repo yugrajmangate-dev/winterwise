@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Spot } from '../lib/api';
-import { defaultStart, fromIstInput } from '../lib/format';
+import { defaultStart, fromIstInput, toIstInput } from '../lib/format';
+import type { Lang } from '../lib/storage';
+import { IconClock, IconSparkles, IconSwap } from './Icons';
 import PlaceInput from './PlaceInput';
 
 export const PRESETS: { label: string; from: Spot; to: Spot }[] = [
@@ -10,60 +12,157 @@ export const PRESETS: { label: string; from: Spot; to: Spot }[] = [
   { label: 'Amritsar → Ludhiana', from: { name: 'Amritsar', lat: 31.634, lon: 74.8723 }, to: { name: 'Ludhiana', lat: 30.901, lon: 75.8573 } },
 ];
 
+const IST_MS = 5.5 * 3600 * 1000;
+
+function istPreset(dayOffset: number, hour: number): string {
+  const nowIst = new Date(Date.now() + IST_MS);
+  const t = new Date(Date.UTC(nowIst.getUTCFullYear(), nowIst.getUTCMonth(), nowIst.getUTCDate() + dayOffset, hour, 0));
+  return t.toISOString().slice(0, 16);
+}
+
 interface Props {
   busy: boolean;
   onSubmit: (from: Spot, to: Spot, start: Date) => void;
+  lang: Lang;
+  syncedTrip?: { from: Spot; to: Spot; plannedStartS: number } | null;
 }
 
-export default function TripForm({ busy, onSubmit }: Props) {
+export default function TripForm({ busy, onSubmit, lang, syncedTrip }: Props) {
   const [from, setFrom] = useState<Spot | null>(PRESETS[0]!.from);
   const [to, setTo] = useState<Spot | null>(PRESETS[0]!.to);
   const [start, setStart] = useState(defaultStart());
+
+  // Sync form fields when a saved trip is reopened (?trip=<id> or from My Saved Trips).
+  useEffect(() => {
+    if (!syncedTrip) return;
+    setFrom(syncedTrip.from);
+    setTo(syncedTrip.to);
+    setStart(toIstInput(syncedTrip.plannedStartS));
+  }, [syncedTrip]);
+
   const ready = !!from && !!to && !!start && !busy;
+
+  const swap = () => {
+    setFrom(to);
+    setTo(from);
+  };
+
+  const quickTimes = [
+    { label: lang === 'hi' ? 'आज रात 10 बजे' : 'Tonight 10 PM', value: istPreset(0, 22) },
+    { label: lang === 'hi' ? 'कल सुबह 5 बजे' : 'Tomorrow 5 AM', value: istPreset(1, 5) },
+    { label: lang === 'hi' ? 'कल सुबह 8 बजे' : 'Tomorrow 8 AM', value: istPreset(1, 8) },
+  ];
 
   return (
     <form
-      className="space-y-3"
+      className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
         if (from && to) onSubmit(from, to, fromIstInput(start));
       }}
     >
-      <div className="flex flex-wrap gap-2">
-        {PRESETS.map((p) => (
-          <button
-            key={p.label}
-            type="button"
-            className="rounded-full border border-slate-300 bg-white px-3 py-1 text-sm hover:border-slate-900"
-            onClick={() => {
-              setFrom(p.from);
-              setTo(p.to);
-            }}
-          >
-            {p.label}
-          </button>
-        ))}
+      {/* Popular corridors */}
+      <div>
+        <div className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-slate-400">
+          {lang === 'hi' ? 'लोकप्रिय मार्ग' : 'Popular Winter Corridors'}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {PRESETS.map((p) => {
+            const active = from?.name === p.from.name && to?.name === p.to.name;
+            return (
+              <button
+                key={p.label}
+                type="button"
+                className={`rounded-full px-3 py-1 text-xs font-medium transition cursor-pointer ${
+                  active
+                    ? 'bg-cyan-500/20 text-cyan-200 ring-1 ring-cyan-400/50'
+                    : 'bg-slate-900/70 text-slate-300 ring-1 ring-slate-400/15 hover:ring-cyan-400/40 hover:text-white'
+                }`}
+                onClick={() => {
+                  setFrom(p.from);
+                  setTo(p.to);
+                }}
+              >
+                {p.label}
+              </button>
+            );
+          })}
+        </div>
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <PlaceInput label="From" value={from} onChange={setFrom} placeholder="e.g. Delhi" />
-        <PlaceInput label="To" value={to} onChange={setTo} placeholder="e.g. Agra" />
-      </div>
-      <label className="block">
-        <span className="text-xs font-medium uppercase tracking-wide text-slate-500">Planned start (India time)</span>
-        <input
-          type="datetime-local"
-          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10"
-          value={start}
-          onChange={(e) => setStart(e.target.value)}
-          required
+
+      {/* From / Swap / To */}
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_auto_1fr] sm:items-end">
+        <PlaceInput
+          label={lang === 'hi' ? 'कहाँ से' : 'From'}
+          value={from}
+          onChange={setFrom}
+          placeholder="e.g. Delhi"
+          dotClass="bg-cyan-400"
         />
-      </label>
+        <button
+          type="button"
+          onClick={swap}
+          title={lang === 'hi' ? 'स्थान बदलें' : 'Swap origin and destination'}
+          aria-label="Swap origin and destination"
+          className="mx-auto flex h-10 w-10 items-center justify-center rounded-xl border border-slate-400/20 bg-slate-900/80 text-cyan-300 transition hover:border-cyan-400/50 hover:bg-cyan-500/15 hover:text-white cursor-pointer sm:mb-0.5"
+        >
+          <IconSwap className="h-4 w-4" />
+        </button>
+        <PlaceInput
+          label={lang === 'hi' ? 'कहाँ तक' : 'To'}
+          value={to}
+          onChange={setTo}
+          placeholder="e.g. Agra"
+          dotClass="bg-emerald-400"
+        />
+      </div>
+
+      {/* Date / Time + Quick chips */}
+      <div className="space-y-2">
+        <label className="block">
+          <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            <IconClock className="h-3.5 w-3.5 text-cyan-400" />
+            {lang === 'hi' ? 'योजना समय (भारतीय समय)' : 'Planned Departure (IST)'}
+          </span>
+          <input
+            type="datetime-local"
+            className="mt-1.5 w-full rounded-xl border border-slate-400/20 bg-slate-950/70 px-3.5 py-2.5 text-sm text-white outline-none transition focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/20"
+            value={start}
+            onChange={(e) => setStart(e.target.value)}
+            required
+          />
+        </label>
+        <div className="flex flex-wrap gap-1.5">
+          {quickTimes.map((qt) => (
+            <button
+              key={qt.label}
+              type="button"
+              onClick={() => setStart(qt.value)}
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-medium transition cursor-pointer ${
+                start === qt.value
+                  ? 'bg-slate-800 text-cyan-300 ring-1 ring-cyan-400/40'
+                  : 'bg-slate-900/60 text-slate-400 ring-1 ring-slate-400/12 hover:text-slate-100'
+              }`}
+            >
+              {qt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       <button
         type="submit"
         disabled={!ready}
-        className="w-full rounded-lg bg-slate-900 px-4 py-3 font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 px-4 py-3 text-sm font-bold text-slate-950 shadow-lg shadow-cyan-500/20 transition hover:brightness-110 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none cursor-pointer"
       >
-        {busy ? 'Checking fog along the route…' : 'When should we leave?'}
+        <IconSparkles className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} />
+        {busy
+          ? lang === 'hi'
+            ? 'मार्ग पर कोहरा जाँचा जा रहा है…'
+            : 'Analyzing fog along route…'
+          : lang === 'hi'
+            ? 'कब निकलना चाहिए?'
+            : 'Analyze Best Departure Time'}
       </button>
     </form>
   );

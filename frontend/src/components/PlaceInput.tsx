@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { searchPlaces, type Place, type Spot } from '../lib/api';
 
 interface Props {
@@ -6,13 +6,15 @@ interface Props {
   value: Spot | null;
   onChange: (s: Spot | null) => void;
   placeholder?: string;
+  dotClass?: string;
 }
 
-/** Text box with suggestions from the place search. */
-export default function PlaceInput({ label, value, onChange, placeholder }: Props) {
+/** Text box with keyboard-navigable suggestions from the place search API. */
+export default function PlaceInput({ label, value, onChange, placeholder, dotClass = 'bg-cyan-400' }: Props) {
   const [text, setText] = useState(value?.name ?? '');
   const [options, setOptions] = useState<Place[]>([]);
   const [open, setOpen] = useState(false);
+  const [highlight, setHighlight] = useState(-1);
   const typed = useRef(false);
 
   useEffect(() => {
@@ -22,6 +24,7 @@ export default function PlaceInput({ label, value, onChange, placeholder }: Prop
   useEffect(() => {
     if (!typed.current || text.trim().length < 2) {
       setOptions([]);
+      setHighlight(-1);
       return;
     }
     const ctrl = new AbortController();
@@ -29,6 +32,7 @@ export default function PlaceInput({ label, value, onChange, placeholder }: Prop
       searchPlaces(text, ctrl.signal)
         .then((p) => {
           setOptions(p);
+          setHighlight(p.length > 0 ? 0 : -1);
           setOpen(true);
         })
         .catch(() => {});
@@ -43,14 +47,40 @@ export default function PlaceInput({ label, value, onChange, placeholder }: Prop
     typed.current = false;
     setText(p.name);
     setOpen(false);
+    setHighlight(-1);
     onChange({ name: p.name, lat: p.lat, lon: p.lon });
   };
 
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (!open || options.length === 0) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setHighlight((h) => (h + 1) % options.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setHighlight((h) => (h <= 0 ? options.length - 1 : h - 1));
+    } else if (e.key === 'Enter' && highlight >= 0 && options[highlight]) {
+      e.preventDefault();
+      pick(options[highlight]!);
+    } else if (e.key === 'Escape') {
+      setOpen(false);
+      setHighlight(-1);
+    }
+  };
+
+  const showHint = text.trim().length > 0 && !value && !open;
+
   return (
     <label className="relative block">
-      <span className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</span>
+      <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+        <span className={`h-2 w-2 rounded-full ${dotClass}`} />
+        {label}
+      </span>
       <input
-        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-base outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-900/10"
+        role="combobox"
+        aria-expanded={open && options.length > 0}
+        aria-autocomplete="list"
+        className="mt-1.5 w-full rounded-xl border border-slate-400/20 bg-slate-950/70 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 outline-none transition focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/20"
         value={text}
         placeholder={placeholder}
         onChange={(e) => {
@@ -58,21 +88,32 @@ export default function PlaceInput({ label, value, onChange, placeholder }: Prop
           setText(e.target.value);
           onChange(null);
         }}
-        onFocus={() => options.length && setOpen(true)}
+        onKeyDown={onKeyDown}
+        onFocus={() => options.length > 0 && setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         autoComplete="off"
       />
+      {showHint && (
+        <span className="mt-1 block text-[11px] text-amber-300/90">Select a place from the list</span>
+      )}
       {open && options.length > 0 && (
-        <ul className="absolute z-20 mt-1 w-full overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg">
-          {options.map((p) => (
-            <li key={`${p.lat},${p.lon}`}>
+        <ul
+          role="listbox"
+          className="absolute z-30 mt-1.5 w-full overflow-hidden rounded-xl border border-slate-400/20 bg-[#0b162b] shadow-2xl shadow-black/60 backdrop-blur-xl"
+        >
+          {options.map((p, i) => (
+            <li key={`${p.lat},${p.lon}`} role="option" aria-selected={i === highlight}>
               <button
                 type="button"
-                className="w-full px-3 py-2 text-left hover:bg-slate-100"
+                className={`w-full px-3.5 py-2.5 text-left text-sm transition cursor-pointer ${
+                  i === highlight ? 'bg-cyan-500/18 text-white' : 'text-slate-200 hover:bg-slate-800/80'
+                }`}
+                onMouseEnter={() => setHighlight(i)}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pick(p)}
               >
-                {p.name} <span className="text-sm text-slate-500">{p.region}</span>
+                <span className="font-medium">{p.name}</span>{' '}
+                {p.region && <span className="text-xs text-slate-400">{p.region}</span>}
               </button>
             </li>
           ))}

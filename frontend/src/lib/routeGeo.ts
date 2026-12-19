@@ -16,11 +16,18 @@ export type Level = 'L' | 'M' | 'H';
 
 export interface ColoredPiece {
   type: 'Feature';
-  properties: { level: Level };
+  properties: {
+    level: Level;
+    segIndex: number;
+    fromKm: number;
+    toKm: number;
+  };
   geometry: { type: 'LineString'; coordinates: LonLat[] };
 }
 
 /**
+ * Split the route line into one GeoJSON LineString feature per stretch so each
+ * segment can be styled and clicked independently.
  * @param line route line
  * @param breaksKm km mark of each sample point (first is 0)
  * @param levels one letter per stretch (breaksKm.length - 1 letters)
@@ -35,20 +42,27 @@ export function colorRoute(line: LonLat[], breaksKm: number[], levels: string) {
 
   let seg = 0;
   let current: LonLat[] = [line[0]!];
-  const push = (level: Level, coords: LonLat[]) => {
-    const last = features[features.length - 1];
-    if (last && last.properties.level === level) last.geometry.coordinates.push(...coords.slice(1));
-    else features.push({ type: 'Feature', properties: { level }, geometry: { type: 'LineString', coordinates: coords } });
+  const push = (segIndex: number, coords: LonLat[]) => {
+    if (coords.length < 2) return;
+    const rawLevel = levels[segIndex];
+    const level: Level = rawLevel === 'H' || rawLevel === 'M' || rawLevel === 'L' ? rawLevel : 'L';
+    const fromKm = breaksKm[segIndex] ?? 0;
+    const toKm = breaksKm[segIndex + 1] ?? fromKm;
+    features.push({
+      type: 'Feature',
+      properties: { level, segIndex, fromKm, toKm },
+      geometry: { type: 'LineString', coordinates: coords },
+    });
   };
   for (let i = 1; i < line.length; i++) {
     const d = cum[i]! * scale;
     current.push(line[i]!);
     while (seg < levels.length - 1 && d >= breaksKm[seg + 1]!) {
-      push(levels[seg] as Level, current);
+      push(seg, current);
       current = [line[i]!];
       seg++;
     }
   }
-  if (current.length > 1) push(levels[seg] as Level, current);
+  if (current.length > 1) push(seg, current);
   return { type: 'FeatureCollection' as const, features };
 }
