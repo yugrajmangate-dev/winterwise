@@ -36,9 +36,9 @@ export default function StartChart({
           {activeOpt && (
             <p className="mt-0.5 text-xs text-slate-400 tabular-nums">
               <span className="font-semibold text-cyan-300">{timeIst(activeOpt.startS)}</span> ·{' '}
-              <span className="text-red-300">{activeOpt.highKm} km high</span> ·{' '}
-              <span className="text-amber-300">{activeOpt.mediumKm} km med</span> ·{' '}
-              <span className="text-emerald-300">{activeOpt.lowKm} km low</span>
+              <span className="text-red-300">{activeOpt.highKm} km {lang === 'hi' ? 'घना' : 'high'}</span> ·{' '}
+              <span className="text-amber-300">{activeOpt.mediumKm} km {lang === 'hi' ? 'मध्यम' : 'med'}</span> ·{' '}
+              <span className="text-emerald-300">{activeOpt.lowKm} km {lang === 'hi' ? 'कम' : 'low'}</span>
             </p>
           )}
         </div>

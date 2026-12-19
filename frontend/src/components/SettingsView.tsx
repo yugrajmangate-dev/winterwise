@@ -125,11 +125,11 @@ export default function SettingsView({ settings, onUpdate, savedCount, onClearSa
 
         <ul className="space-y-2 pt-2 text-xs">
           {[
-            { name: 'Weather & Air Quality', src: 'Open-Meteo (CC BY 4.0)' },
-            { name: 'Live Airport Reports', src: 'aviationweather.gov METAR' },
-            { name: 'Satellite Imagery', src: 'NASA GIBS · NOAA-20 VIIRS' },
-            { name: 'Driving Routes', src: routeSource ?? 'Amazon Location Service / OSRM' },
-            { name: 'Map Basemap', src: 'OpenFreeMap · © OpenStreetMap contributors' },
+            { name: lang === 'hi' ? 'मौसम और हवा की गुणवत्ता' : 'Weather & Air Quality', src: 'Open-Meteo (CC BY 4.0)' },
+            { name: lang === 'hi' ? 'लाइव एयरपोर्ट रिपोर्ट' : 'Live Airport Reports', src: 'aviationweather.gov METAR' },
+            { name: lang === 'hi' ? 'सैटेलाइट तस्वीरें' : 'Satellite Imagery', src: 'NASA GIBS · NOAA-20 VIIRS' },
+            { name: lang === 'hi' ? 'सड़क मार्ग' : 'Driving Routes', src: routeSource ?? 'Amazon Location Service / OSRM' },
+            { name: lang === 'hi' ? 'नक्शा' : 'Map Basemap', src: 'OpenFreeMap · © OpenStreetMap contributors' },
           ].map((item) => (
             <li
               key={item.name}

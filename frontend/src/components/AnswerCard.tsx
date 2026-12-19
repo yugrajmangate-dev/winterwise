@@ -13,6 +13,15 @@ import {
 } from './Icons';
 import { SAFETY_TIPS } from '../lib/safety';
 
+/** Hindi for the planner's fixed confidence reasons (backend/src/core/planner.ts). */
+const REASON_HI: Record<string, string> = {
+  'live airport reports near the route back up the forecast': 'मार्ग के पास के एयरपोर्ट की लाइव रिपोर्ट पूर्वानुमान की पुष्टि करती हैं',
+  'fog forecasts for the next 30 hours are useful but can be wrong by a few hours or a few km':
+    'अगले 30 घंटे का कोहरा पूर्वानुमान काम का है, पर कुछ घंटे या कुछ किमी का फ़र्क हो सकता है',
+  'fog is hard to forecast more than a day ahead; check again the evening before':
+    'एक दिन से आगे कोहरे का अनुमान मुश्किल है; एक शाम पहले फिर जाँचें',
+};
+
 interface Props {
   plan: PlanResponse;
   selected: StartOption;
@@ -126,7 +135,7 @@ export default function AnswerCard({
 
         <div className="flex flex-col items-end gap-1.5 shrink-0">
           <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${CONF_STYLE[confidence]}`}>
-            {confidence} {lang === 'hi' ? 'विश्वसनीयता' : 'confidence'}
+            {lang === 'hi' ? `${{ high: 'ऊँचा', medium: 'मध्यम', low: 'कम' }[confidence]} भरोसा` : `${confidence} confidence`}
           </span>
           {savedKm > 0 && (
             <span className="rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-cyan-300 ring-1 ring-cyan-400/25 tabular-nums">
@@ -180,7 +189,7 @@ export default function AnswerCard({
           <span className="font-semibold text-cyan-300">
             {lang === 'hi' ? 'आधार:' : 'Why this confidence:'}{' '}
           </span>
-          {confidenceReason}
+          {lang === 'hi' ? (REASON_HI[confidenceReason] ?? confidenceReason) : confidenceReason}
         </p>
       )}
 

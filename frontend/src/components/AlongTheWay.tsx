@@ -127,7 +127,7 @@ export default function AlongTheWay({
               return (
                 <tr key={`${s.name}-${s.km}`} className="transition hover:bg-slate-800/35">
                   <td className="py-2.5 pr-2">
-                    <div className="font-semibold text-slate-100 leading-tight">{s.name}</div>
+                    <div className="font-semibold text-slate-100 leading-tight">{lang === 'hi' && s.hi ? s.hi : s.name}</div>
                     <div className="text-[11px] text-slate-400">{s.km} km</div>
                   </td>
                   <td className="py-2.5 pr-2 text-slate-200">{timeIst(option.startS + s.offsetS)}</td>
@@ -149,7 +149,7 @@ export default function AlongTheWay({
                           className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${sm.cls}`}
                           title={`PM2.5 ${h?.pm25} µg/m³`}
                         >
-                          {sm.label}
+                          {lang === 'hi' ? ({ clean: 'साफ़', moderate: 'मध्यम', poor: 'खराब', severe: 'बहुत खराब' } as Record<string, string>)[sm.label] : sm.label}
                         </span>
                       ) : (
                         '–'
