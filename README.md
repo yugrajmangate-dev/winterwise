@@ -34,6 +34,8 @@ flowchart LR
   U -->|POST /plan, /trips| API[API Gateway HTTP API]
   API --> PL[Lambda: plan]
   API --> TR[Lambda: trips]
+  API --> RP[Lambda: road reports]
+  RP --> DB
   PL & TR --> LOC[Amazon Location Service<br/>routes, OSRM fallback]
   PL & TR --> OM[Open-Meteo forecasts]
   PL & TR --> AW[Airport reports<br/>aviationweather.gov]
@@ -47,12 +49,13 @@ flowchart LR
 
 | AWS service | What it does in WinterWise |
 |---|---|
-| Lambda + API Gateway | Plan a trip, save a trip, re-check it |
-| Amazon Location Service | Driving route between the two places (OSRM if it fails) |
+| Lambda + API Gateway | Plan a trip, save a trip, re-check it, drivers' road reports |
+| Amazon Location Service | Driving route and alternative roads, each planned for fog (OSRM if it fails) |
 | Amazon Bedrock | Rewrites the answer in simple English and Hindi; a guard drops any reply that adds numbers or promises safety |
-| DynamoDB | Saved trips, deleted 2 days after the trip (TTL) |
+| DynamoDB | Saved trips (deleted 2 days after the trip) and drivers' road reports (deleted after 6 hours), both by TTL |
 | EventBridge Scheduler | One-time re-checks at 8 PM the evening before and 2 hours before the start |
 | SES | Emails the fresh answer after each re-check |
+| Amazon Polly | Reads the answer aloud in Hindi or Indian English (Kajal voice) |
 | Amplify Hosting | Hosts the web app |
 | AWS SAM | Builds, runs locally (`sam local`) and deploys everything from `template.yaml` |
 

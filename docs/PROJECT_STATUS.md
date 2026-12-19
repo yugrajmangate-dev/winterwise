@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-12-17, 18:30 IST
+Last updated: 2026-12-19, 15:30 IST
 
 ## Done (Dec 17)
 - Repo, docs and plan (`docs/PLAN.md`).
@@ -28,6 +28,20 @@ Last updated: 2026-12-17, 18:30 IST
 - **Satellite layer**: NOAA-20 VIIRS true colour from NASA GIBS (Terra and Suomi-NPP layers return 404 in Dec 2026).
 - All of the above deployed and checked on the live site.
 - 88 backend tests pass; backend and frontend type-check; frontend builds.
+
+## Done (Dec 19)
+- Teammate's redesign merged (sidebar sections, dark theme, settings, interactive fog map, airport view).
+- **Fog timeline**: backend `timeline` (route-wide worst score and share of high/medium points per hour, same score as the planner); hourly bars, hours you drive, best window, improving/worse trend.
+- **Airport visibility**: normal / warning / critical bands, observation age with "stale" after 2 h, raw METAR, "poor only" filter.
+- **Forecast change tracker**: each plan is stored on the device; the next plan of the same trip shows what changed (best start, fog km, peak score, temperature) and a "riskier now" banner.
+- **Travel Safety Center**: route alerts (fog stretches with towns, critical airports, poor/severe smog), severe-conditions steps, 112 / 1033 / 108 call links, fog and winter tips. EN and HI.
+- **My Journeys**: recent routes, re-plan, compare two side by side.
+- **Hindi** across map labels and popups, chart, smog levels, town names, confidence reason, settings.
+- **Driver reports**: `POST/GET /reports` (new Lambda), stored in the trips table with `r#` ids, 6 h TTL, 5 per address per hour, India-only, note ≤ 80 chars cleaned. Pins on the map, list in the Safety Center, sent with the device's location.
+- **Other roads**: Amazon Location `MaxAlternatives` (OSRM alternatives as fallback); each road planned with the same planner, named by a town only it passes ("via Kanpur"), drawn dashed on the map. Delhi→Agra and Delhi→Chandigarh return one road on OSRM; Lucknow→Agra returns a second.
+- **Drive mode**: live position dot, km done/left, next fog stretch ahead for the chosen start; **Start from my location**.
+- Checked at 390 px wide in every section with a real plan: no sideways scroll.
+- 98 backend tests pass; type-check clean; web build passes.
 
 ## Next
 1. Bedrock: blocked until AWS finishes verifying the new account (under 2 h); then pick the model and redeploy with `BedrockModelId`.

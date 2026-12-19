@@ -21,3 +21,11 @@
 - GIBS: `MODIS_Terra_*` and `VIIRS_SNPP_*` true-colour layers return 404 for Dec 2026; `VIIRS_NOAA20_*` and `VIIRS_NOAA21_*` work. Pass time about 1:30 PM IST, so before 3 PM we show yesterday's image.
 - Polly works on the new account even while Bedrock is blocked. Audio is returned as base64 JSON so the dev server and HTTP API need no binary handling.
 - PM2.5 bands use Indian NAQI 24-hour breakpoints on hourly values: a rough guide, labelled as such.
+
+## 2026-12-19: teammate's feature list
+- **Timeline uses the forecast's own hour grid.** Open-Meteo hours start at :30 UTC (IST midnight); flooring to the UTC hour skipped every lookup.
+- **Change tracker is on the device** (localStorage, key = from/to rounded + IST day). No new backend state; saved trips keep their server-side check history.
+- **Road reports share the trips table** (`r#` id prefix, TTL) instead of a new table. Reading scans and filters; fine at hackathon scale, a GSI on a time bucket would be the next step. Rate limit is per Lambda instance: a speed bump, not a wall.
+- **Alternatives are planned, not just drawn.** Each road goes through the same planner and forecast cache; roads over 1.35× the main distance are dropped.
+- **Route progress uses the drawn line** (≈1 km apart), not the 15 km forecast points, otherwise a car between two points looks up to 7.5 km off the route.
+- Chrome's window could not be resized below ~600 px, so the 390 px check ran in a same-origin iframe and measured overflow with JS.
