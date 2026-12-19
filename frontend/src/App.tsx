@@ -2,6 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import Alternatives from './components/Alternatives';
 import DriveMode from './components/DriveMode';
 import RoadReports from './components/RoadReports';
+import LocationPrompt from './components/LocationPrompt';
+import RouteReportsBanner from './components/RouteReportsBanner';
+import NearAlertCard from './components/NearAlertCard';
+import { nearFromUrl } from './lib/alerts';
+import { locateOnce, locationPermission } from './lib/position';
 import AirportVisibilityView from './components/AirportVisibilityView';
 import AlongTheWay from './components/AlongTheWay';
 import AnswerCard from './components/AnswerCard';
@@ -73,20 +78,42 @@ export default function App() {
   const [reports, setReports] = useState<Report[]>([]);
   const [me, setMe] = useState<Fix | null>(null);
   const onPosition = useCallback((f: Fix | null) => setMe(f), []);
+  /** Where the user is, once they have allowed location (never asked again after that). */
+  const [here, setHere] = useState<Fix | null>(null);
+  const [askLocation, setAskLocation] = useState(false);
+  /** A shared alert link: ?near=lat,lon */
+  const [near] = useState(() => nearFromUrl());
 
-  // Drivers' reports near the planned route (box around the route plus ~20 km), refreshed every 2 minutes.
+  const useMyLocation = useCallback(() => {
+    setAskLocation(false);
+    locateOnce()
+      .then(setHere)
+      .catch(() => undefined);
+  }, []);
+
   useEffect(() => {
-    if (!plan) {
+    if (near) setSection('map');
+    void locationPermission().then((state) => {
+      if (state === 'granted') useMyLocation();
+      else if (state !== 'denied' && localStorage.getItem('winterwise.locationAsked') !== '1') setAskLocation(true);
+    });
+  }, [near, useMyLocation]);
+
+  // Drivers' reports around the planned route, or around a shared alert / the user, refreshed every 2 minutes.
+  useEffect(() => {
+    const centre = near ?? here;
+    if (!plan && !centre) {
       setReports([]);
       return;
     }
-    const lats = plan.points.map((p) => p.lat);
-    const lons = plan.points.map((p) => p.lon);
+    const lats = plan ? plan.points.map((p) => p.lat) : [centre!.lat];
+    const lons = plan ? plan.points.map((p) => p.lon) : [centre!.lon];
+    const pad = plan ? 0.2 : 0.6;
     const box = {
-      minLat: Math.min(...lats) - 0.2,
-      maxLat: Math.max(...lats) + 0.2,
-      minLon: Math.min(...lons) - 0.2,
-      maxLon: Math.max(...lons) + 0.2,
+      minLat: Math.min(...lats) - pad,
+      maxLat: Math.max(...lats) + pad,
+      minLon: Math.min(...lons) - pad,
+      maxLon: Math.max(...lons) + pad,
     };
     let live = true;
     const load = () =>
@@ -99,7 +126,9 @@ export default function App() {
       live = false;
       window.clearInterval(id);
     };
-  }, [plan]);
+    // Only re-centre on the user when there is no plan; small GPS moves should not refetch.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [plan, near, plan ? null : here?.lat.toFixed(1), plan ? null : here?.lon.toFixed(1)]);
   const [check, setCheck] = useState<{ current: RouteCheck; previous: RouteCheck | null } | null>(null);
   const [focusAirport, setFocusAirport] = useState<{ station: string; nonce: number } | null>(null);
 
@@ -305,6 +334,19 @@ export default function App() {
           {/* ───────── OVERVIEW ───────── */}
           {section === 'overview' && (
             <div className="mx-auto max-w-7xl space-y-6">
+              {askLocation && (
+                <LocationPrompt
+                  lang={lang}
+                  onAllow={() => {
+                    localStorage.setItem('winterwise.locationAsked', '1');
+                    useMyLocation();
+                  }}
+                  onDismiss={() => {
+                    localStorage.setItem('winterwise.locationAsked', '1');
+                    setAskLocation(false);
+                  }}
+                />
+              )}
               {/* Hero Welcome Banner */}
               <section className="ww-card relative overflow-hidden rounded-2xl p-6">
                 <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-cyan-500/10 blur-3xl" />
@@ -407,7 +449,7 @@ export default function App() {
                       </h3>
                       <span className="text-[10px] font-semibold uppercase tracking-wider text-cyan-300">IST</span>
                     </div>
-                    <TripForm busy={busy} onSubmit={run} lang={lang} syncedTrip={syncedTrip} />
+                    <TripForm busy={busy} onSubmit={run} lang={lang} syncedTrip={syncedTrip} myFix={here} />
                   </div>
 
                   {busy && !plan && (
@@ -431,12 +473,13 @@ export default function App() {
                       autoExpandSafety={settings.autoExpandSafety}
                     />
                   )}
+                  {plan && <RouteReportsBanner plan={plan} reports={reports} lang={lang} />}
                   {plan && check && <ChangeTracker current={check.current} previous={check.previous} lang={lang} />}
                 </div>
 
                 <div className="flex flex-col gap-5 xl:col-span-7">
                   <div className="ww-card overflow-hidden rounded-2xl h-[400px] sm:h-[460px] xl:h-[520px] relative">
-                    <MapView plan={plan} option={option} focusAirport={focusAirport} lang={lang} reports={reports} me={me} />
+                    <MapView plan={plan} option={option} focusAirport={focusAirport} lang={lang} reports={reports} me={me ?? here} follow={!!me} focus={near} />
                   </div>
 
                   {plan && option && (
@@ -488,7 +531,7 @@ export default function App() {
             <div className="mx-auto max-w-7xl grid grid-cols-1 gap-5 xl:grid-cols-12">
               <div className="space-y-5 xl:col-span-5">
                 <div className="ww-card rounded-2xl p-5">
-                  <TripForm busy={busy} onSubmit={run} lang={lang} syncedTrip={syncedTrip} />
+                  <TripForm busy={busy} onSubmit={run} lang={lang} syncedTrip={syncedTrip} myFix={here} />
                 </div>
 
                 {busy && !plan && (
@@ -509,6 +552,7 @@ export default function App() {
                       onLangChange={setLang}
                       autoExpandSafety={settings.autoExpandSafety}
                     />
+                    <RouteReportsBanner plan={plan} reports={reports} lang={lang} />
                     {check && <ChangeTracker current={check.current} previous={check.previous} lang={lang} />}
                     <ReminderCard
                       plan={plan}
@@ -526,7 +570,7 @@ export default function App() {
 
               <div className="flex flex-col gap-5 xl:col-span-7">
                 <div className="ww-card overflow-hidden rounded-2xl h-[420px] sm:h-[480px] xl:h-[520px]">
-                  <MapView plan={plan} option={option} focusAirport={focusAirport} lang={lang} reports={reports} me={me} />
+                  <MapView plan={plan} option={option} focusAirport={focusAirport} lang={lang} reports={reports} me={me ?? here} follow={!!me} focus={near} />
                 </div>
                 {plan && option && (
                   <div className="ww-card rounded-2xl p-5">
@@ -546,7 +590,7 @@ export default function App() {
                   </div>
                 )}
                 {plan && <Alternatives plan={plan} lang={lang} />}
-                {plan && option && <DriveMode plan={plan} option={option} lang={lang} onPosition={onPosition} />}
+                {plan && option && <DriveMode plan={plan} option={option} lang={lang} onPosition={onPosition} reports={reports} />}
               </div>
             </div>
           )}
@@ -642,7 +686,8 @@ export default function App() {
           {/* ───────── FULL-BLEED FOG RISK MAP ───────── */}
           {section === 'map' && (
             <div className="relative h-full w-full">
-              <MapView plan={plan} option={option} focusAirport={focusAirport} lang={lang} reports={reports} me={me} cooperative={false} />
+              <MapView plan={plan} option={option} focusAirport={focusAirport} lang={lang} reports={reports} me={me ?? here} follow={!!me} focus={near} cooperative={false} />
+              {near && !plan && <NearAlertCard near={near} reports={reports} lang={lang} onPlan={() => setSection('planner')} />}
               {plan && option ? (
                 <div className="pointer-events-auto absolute bottom-3 right-3 left-3 z-20 mx-auto max-w-md sm:left-auto sm:right-3 sm:w-[360px]">
                   <div className="rounded-2xl bg-[#071021]/90 p-3.5 shadow-2xl ring-1 ring-white/15 backdrop-blur-xl">

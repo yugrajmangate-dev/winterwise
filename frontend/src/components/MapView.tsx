@@ -397,11 +397,15 @@ interface Props {
   reports?: Report[];
   /** Live position in drive mode. */
   me?: Fix | null;
+  /** Drive mode: keep the map on the live position. */
+  follow?: boolean;
+  /** Open on this spot (a shared alert link). */
+  focus?: { lat: number; lon: number } | null;
   /** Needs Ctrl/⌘ + scroll (two fingers on phones) to move, for maps inside a scrolling page. */
   cooperative?: boolean;
 }
 
-export default function MapView({ plan, option, focusAirport, lang = 'en', reports = [], me = null, cooperative = true }: Props) {
+export default function MapView({ plan, option, focusAirport, lang = 'en', reports = [], me = null, follow = false, focus = null, cooperative = true }: Props) {
   LANG = lang;
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MlMap | null>(null);
@@ -801,14 +805,23 @@ export default function MapView({ plan, option, focusAirport, lang = 'en', repor
     reportMarkersRef.current = reports.map((r) => {
       const meta = KIND_META[r.kind];
       const pin = el(
-        'div',
-        'flex h-7 w-7 items-center justify-center rounded-full bg-white text-sm shadow-lg ring-2 ring-amber-400',
+        'button',
+        'flex h-8 w-8 items-center justify-center rounded-full bg-white text-sm shadow-lg ring-2 ring-amber-400 cursor-pointer',
         meta.icon,
       );
+      (pin as HTMLButtonElement).type = 'button';
       const mins = Math.max(0, Math.round((Date.now() / 1000 - r.createdAtS) / 60));
-      const label = `${LANG === 'hi' ? meta.hi : meta.en} · ${mins} min${r.note ? ` · ${r.note}` : ''}`;
-      pin.title = label;
-      pin.setAttribute('aria-label', label);
+      const title = LANG === 'hi' ? meta.hi : meta.en;
+      const ago = LANG === 'hi' ? `${mins} मिनट पहले · ड्राइवर रिपोर्ट` : `${mins} min ago · driver report`;
+      pin.setAttribute('aria-label', `${title}, ${ago}${r.note ? `: ${r.note}` : ''}`);
+      pin.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const box = el('div', 'p-1 text-slate-800');
+        box.appendChild(el('div', 'text-sm font-semibold', `${meta.icon} ${title}`));
+        if (r.note) box.appendChild(el('div', 'mt-0.5 text-xs', r.note));
+        box.appendChild(el('div', 'mt-1 text-[11px] text-slate-500', ago));
+        new Popup({ offset: 16, maxWidth: '240px' }).setLngLat([r.lon, r.lat]).setDOMContent(box).addTo(m);
+      });
       return new Marker({ element: pin, anchor: 'center' }).setLngLat([r.lon, r.lat]).addTo(m);
     });
   }, [reports]);
@@ -826,11 +839,18 @@ export default function MapView({ plan, option, focusAirport, lang = 'en', repor
       const dot = el('div', 'h-4 w-4 rounded-full border-2 border-white bg-blue-500 shadow-[0_0_0_6px_rgba(59,130,246,0.3)]');
       dot.setAttribute('aria-label', 'You are here');
       meMarkerRef.current = new Marker({ element: dot, anchor: 'center' }).setLngLat([me.lon, me.lat]).addTo(m);
-      m.easeTo({ center: [me.lon, me.lat], zoom: Math.max(m.getZoom(), 9), duration: 600 });
     } else {
       meMarkerRef.current.setLngLat([me.lon, me.lat]);
     }
-  }, [me]);
+    if (follow) m.easeTo({ center: [me.lon, me.lat], zoom: Math.max(m.getZoom(), 9), duration: 600 });
+  }, [me, follow]);
+
+  // A shared alert link opens the map on that spot (when no route is being shown).
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!m || !focus || planRef.current) return;
+    m.jumpTo({ center: [focus.lon, focus.lat], zoom: 9 });
+  }, [focus]);
 
   const [y, mo, d] = satDay.split('-').map(Number);
   const dayLabel = new Date(Date.UTC(y!, mo! - 1, d!)).toLocaleDateString('en-IN', {

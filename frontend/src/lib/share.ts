@@ -22,8 +22,9 @@ export async function shareToFamily(text: string): Promise<void> {
     try {
       await navigator.share({ text });
       return;
-    } catch {
-      /* cancelled or unsupported: fall through */
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return; // the user closed the share sheet
+      /* unsupported: fall through to WhatsApp */
     }
   }
   window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');

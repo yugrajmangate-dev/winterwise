@@ -98,3 +98,19 @@ export function nextFog(plan: PlanResponse, option: StartOption, index: number, 
   }
   return null;
 }
+
+/** 'granted' | 'denied' | 'prompt' | 'unknown' (old browsers have no Permissions API). */
+export async function locationPermission(): Promise<'granted' | 'denied' | 'prompt' | 'unknown'> {
+  try {
+    const s = await navigator.permissions?.query({ name: 'geolocation' as PermissionName });
+    return (s?.state as 'granted' | 'denied' | 'prompt' | undefined) ?? 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
+/** A short place name for a point: the nearest known town, or null. */
+export function placeName(lat: number, lon: number, lang: 'en' | 'hi' = 'en'): string | null {
+  const t = nearestTown(lat, lon, 25);
+  return t ? (lang === 'hi' ? t.hi : t.name) : null;
+}

@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { sendReport, type PlanResponse, type Report, type ReportKind } from '../lib/api';
 import { timeIst } from '../lib/format';
-import { locateOnce, routeProgress } from '../lib/position';
+import { shareAlert } from '../lib/alerts';
+import { locateOnce, placeName, routeProgress } from '../lib/position';
 
 type Lang = 'en' | 'hi';
 
@@ -25,6 +26,7 @@ export default function RoadReports({ plan, reports, lang, onSent }: Props) {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [sent, setSent] = useState<Report | null>(null);
 
   async function report() {
     setBusy(true);
@@ -33,6 +35,7 @@ export default function RoadReports({ plan, reports, lang, onSent }: Props) {
       const fix = await locateOnce();
       const r = await sendReport({ lat: fix.lat, lon: fix.lon, kind, note: note.trim() });
       onSent(r);
+      setSent(r);
       setNote('');
       setMsg({ ok: true, text: hi ? 'धन्यवाद! आपकी रिपोर्ट 6 घंटे तक दिखेगी।' : 'Thanks! Your report shows for 6 hours.' });
     } catch (e) {
@@ -49,8 +52,8 @@ export default function RoadReports({ plan, reports, lang, onSent }: Props) {
       <h3 className="text-sm font-semibold text-white">{hi ? 'ड्राइवरों की रिपोर्ट' : 'Driver reports'}</h3>
       <p className="mt-0.5 text-xs text-slate-400">
         {hi
-          ? 'पिछले 6 घंटे में इस मार्ग के पास ड्राइवरों ने क्या देखा। बिना नाम के।'
-          : 'What drivers near this route saw in the last 6 hours. Anonymous.'}
+          ? 'पिछले 6 घंटे में इस मार्ग या आपके आस-पास ड्राइवरों ने क्या देखा। बिना नाम के। आपकी रिपोर्ट इस रास्ते के हर WinterWise यूज़र को दिखती है।'
+          : 'What drivers on this route or around you saw in the last 6 hours. Anonymous. Your report shows to every WinterWise user on this road.'}
       </p>
 
       {reports.length === 0 ? (
@@ -60,12 +63,14 @@ export default function RoadReports({ plan, reports, lang, onSent }: Props) {
           {reports.map((r) => {
             const m = KIND_META[r.kind];
             const at = plan ? routeProgress(plan, r.lat, r.lon) : null;
+            const where = placeName(r.lat, r.lon, lang);
             return (
               <li key={r.id} className="flex items-start gap-2.5 rounded-xl border border-slate-700/60 bg-slate-900/60 px-3 py-2 text-sm">
                 <span aria-hidden="true">{m.icon}</span>
-                <div className="min-w-0">
+                <div className="min-w-0 flex-1">
                   <div className="font-semibold text-slate-100">
                     {hi ? m.hi : m.en}
+                    {where && <span className="font-normal text-slate-300"> · {hi ? `${where} के पास` : `near ${where}`}</span>}
                     {at && at.offKm <= 5 && (
                       <span className="font-normal text-slate-400"> · {hi ? `मार्ग पर ${Math.round(at.km)} किमी` : `km ${Math.round(at.km)} of route`}</span>
                     )}
@@ -75,6 +80,13 @@ export default function RoadReports({ plan, reports, lang, onSent }: Props) {
                     {timeIst(r.createdAtS)} · {hi ? `${ageMin(r)} मिनट पहले` : `${ageMin(r)} min ago`}
                   </div>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => void shareAlert(r, lang)}
+                  className="shrink-0 rounded-lg bg-slate-800 px-2.5 py-1 text-xs font-semibold text-cyan-200 ring-1 ring-slate-600 hover:bg-slate-700 cursor-pointer"
+                >
+                  {hi ? 'शेयर' : 'Share'}
+                </button>
               </li>
             );
           })}
@@ -117,6 +129,15 @@ export default function RoadReports({ plan, reports, lang, onSent }: Props) {
           </button>
         </div>
         {msg && <p className={`mt-2 text-xs ${msg.ok ? 'text-emerald-300' : 'text-amber-300'}`}>{msg.text}</p>}
+        {sent && msg?.ok && (
+          <button
+            type="button"
+            onClick={() => void shareAlert(sent, lang)}
+            className="mt-2 rounded-xl bg-emerald-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-emerald-400 cursor-pointer"
+          >
+            {hi ? 'WhatsApp पर दूसरों को सावधान करें' : 'Warn friends and family on WhatsApp'}
+          </button>
+        )}
         <p className="mt-2 text-[11px] text-slate-500">
           {hi ? 'गाड़ी चलाते समय फ़ोन न चलाएँ; सवारी से भेजवाएँ या रुककर भेजें।' : 'Do not use the phone while driving; ask a passenger or stop first.'}
         </p>

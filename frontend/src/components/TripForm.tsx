@@ -26,12 +26,21 @@ interface Props {
   onSubmit: (from: Spot, to: Spot, start: Date) => void;
   lang: Lang;
   syncedTrip?: { from: Spot; to: Spot; plannedStartS: number } | null;
+  /** The user's location, once allowed: fills From until the user picks something else. */
+  myFix?: { lat: number; lon: number } | null;
 }
 
-export default function TripForm({ busy, onSubmit, lang, syncedTrip }: Props) {
+export default function TripForm({ busy, onSubmit, lang, syncedTrip, myFix }: Props) {
   const [from, setFrom] = useState<Spot | null>(PRESETS[0]!.from);
   const [locating, setLocating] = useState(false);
   const [locError, setLocError] = useState<string | null>(null);
+  const [fromTouched, setFromTouched] = useState(false);
+
+  // Start from where the user is, unless they already chose a start or a trip is being shown.
+  useEffect(() => {
+    if (!myFix || fromTouched || syncedTrip) return;
+    setFrom({ name: nameSpot(myFix.lat, myFix.lon), lat: myFix.lat, lon: myFix.lon });
+  }, [myFix, fromTouched, syncedTrip]);
   const [to, setTo] = useState<Spot | null>(PRESETS[0]!.to);
   const [start, setStart] = useState(defaultStart());
 
@@ -46,6 +55,7 @@ export default function TripForm({ busy, onSubmit, lang, syncedTrip }: Props) {
   const ready = !!from && !!to && !!start && !busy;
 
   const swap = () => {
+    setFromTouched(true);
     setFrom(to);
     setTo(from);
   };
@@ -82,6 +92,7 @@ export default function TripForm({ busy, onSubmit, lang, syncedTrip }: Props) {
                     : 'bg-slate-900/70 text-slate-300 ring-1 ring-slate-400/15 hover:ring-cyan-400/40 hover:text-white'
                 }`}
                 onClick={() => {
+                  setFromTouched(true);
                   setFrom(p.from);
                   setTo(p.to);
                 }}
@@ -98,7 +109,10 @@ export default function TripForm({ busy, onSubmit, lang, syncedTrip }: Props) {
         <PlaceInput
           label={lang === 'hi' ? 'कहाँ से' : 'From'}
           value={from}
-          onChange={setFrom}
+          onChange={(v) => {
+            setFromTouched(true);
+            setFrom(v);
+          }}
           placeholder="e.g. Delhi"
           dotClass="bg-cyan-400"
         />
