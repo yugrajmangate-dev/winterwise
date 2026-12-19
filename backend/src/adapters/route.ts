@@ -10,6 +10,8 @@ export interface Route {
 
 export interface RouteProvider {
   route(from: { lat: number; lon: number }, to: { lat: number; lon: number }): Promise<Route>;
+  /** Main route first, then up to `max - 1` alternatives, if the provider offers them. */
+  routes?(from: { lat: number; lon: number }, to: { lat: number; lon: number }, max: number): Promise<Route[]>;
 }
 
 interface OsrmResponse {
@@ -17,21 +19,27 @@ interface OsrmResponse {
   routes?: { distance: number; duration: number; geometry: { coordinates: LonLat[] } }[];
 }
 
+async function osrmRoutes(from: { lat: number; lon: number }, to: { lat: number; lon: number }, alternatives: boolean): Promise<Route[]> {
+  const url =
+    `https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}` +
+    `?overview=full&geometries=geojson${alternatives ? '&alternatives=true' : ''}`;
+  const data = await getJson<OsrmResponse>('route', url, 15000);
+  if (data.code !== 'Ok' || !data.routes?.length) throw new UpstreamError('route', `no route found (${data.code})`);
+  return data.routes.map((r) => ({
+    line: r.geometry.coordinates,
+    distanceKm: r.distance / 1000,
+    durationS: r.duration,
+    source: 'OSRM',
+  }));
+}
+
 /** Public OSRM demo server. Fine for development and a demo; not for heavy traffic. */
 export const osrm: RouteProvider = {
   async route(from, to) {
-    const url =
-      `https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}` +
-      `?overview=full&geometries=geojson`;
-    const data = await getJson<OsrmResponse>('route', url, 15000);
-    const r = data.routes?.[0];
-    if (data.code !== 'Ok' || !r) throw new UpstreamError('route', `no route found (${data.code})`);
-    return {
-      line: r.geometry.coordinates,
-      distanceKm: r.distance / 1000,
-      durationS: r.duration,
-      source: 'OSRM',
-    };
+    return (await osrmRoutes(from, to, false))[0]!;
+  },
+  async routes(from, to, max) {
+    return (await osrmRoutes(from, to, max > 1)).slice(0, max);
   },
 };
 

@@ -1,4 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import Alternatives from './components/Alternatives';
+import DriveMode from './components/DriveMode';
+import RoadReports from './components/RoadReports';
 import AirportVisibilityView from './components/AirportVisibilityView';
 import AlongTheWay from './components/AlongTheWay';
 import AnswerCard from './components/AnswerCard';
@@ -25,7 +28,8 @@ import SettingsView from './components/SettingsView';
 import Sidebar, { NAV_ITEMS, type NavSection } from './components/Sidebar';
 import StartChart from './components/StartChart';
 import TripForm from './components/TripForm';
-import { getTrip, planTrip, type PlanResponse, type PublicTrip, type Spot } from './lib/api';
+import { getTrip, listReports, planTrip, type PlanResponse, type PublicTrip, type Report, type Spot } from './lib/api';
+import type { Fix } from './lib/position';
 import { dayIst, hoursMinutes, timeIst } from './lib/format';
 import { checkFromPlan } from './lib/journeys';
 import {
@@ -66,6 +70,36 @@ export default function App() {
   const [savedTrips, setSavedTrips] = useState<SavedTripEntry[]>(() => loadSavedTrips());
   const [syncedTrip, setSyncedTrip] = useState<{ from: Spot; to: Spot; plannedStartS: number } | null>(null);
   const [recent, setRecent] = useState<RouteCheck[]>(() => loadRecentRoutes());
+  const [reports, setReports] = useState<Report[]>([]);
+  const [me, setMe] = useState<Fix | null>(null);
+  const onPosition = useCallback((f: Fix | null) => setMe(f), []);
+
+  // Drivers' reports near the planned route (box around the route plus ~20 km), refreshed every 2 minutes.
+  useEffect(() => {
+    if (!plan) {
+      setReports([]);
+      return;
+    }
+    const lats = plan.points.map((p) => p.lat);
+    const lons = plan.points.map((p) => p.lon);
+    const box = {
+      minLat: Math.min(...lats) - 0.2,
+      maxLat: Math.max(...lats) + 0.2,
+      minLon: Math.min(...lons) - 0.2,
+      maxLon: Math.max(...lons) + 0.2,
+    };
+    let live = true;
+    const load = () =>
+      listReports(box)
+        .then((r) => live && setReports(r))
+        .catch(() => live && setReports([]));
+    load();
+    const id = window.setInterval(load, 120000);
+    return () => {
+      live = false;
+      window.clearInterval(id);
+    };
+  }, [plan]);
   const [check, setCheck] = useState<{ current: RouteCheck; previous: RouteCheck | null } | null>(null);
   const [focusAirport, setFocusAirport] = useState<{ station: string; nonce: number } | null>(null);
 
@@ -400,7 +434,7 @@ export default function App() {
 
                 <div className="flex flex-col gap-5 xl:col-span-7">
                   <div className="ww-card overflow-hidden rounded-2xl h-[400px] sm:h-[460px] xl:h-[520px] relative">
-                    <MapView plan={plan} option={option} focusAirport={focusAirport} />
+                    <MapView plan={plan} option={option} focusAirport={focusAirport} lang={lang} reports={reports} me={me} />
                   </div>
 
                   {plan && option && (
@@ -490,7 +524,7 @@ export default function App() {
 
               <div className="flex flex-col gap-5 xl:col-span-7">
                 <div className="ww-card overflow-hidden rounded-2xl h-[420px] sm:h-[480px] xl:h-[520px]">
-                  <MapView plan={plan} option={option} focusAirport={focusAirport} />
+                  <MapView plan={plan} option={option} focusAirport={focusAirport} lang={lang} reports={reports} me={me} />
                 </div>
                 {plan && option && (
                   <div className="ww-card rounded-2xl p-5">
@@ -509,6 +543,8 @@ export default function App() {
                     <FogTimeline plan={plan} option={option} lang={lang} compact />
                   </div>
                 )}
+                {plan && <Alternatives plan={plan} lang={lang} />}
+                {plan && option && <DriveMode plan={plan} option={option} lang={lang} onPosition={onPosition} />}
               </div>
             </div>
           )}
@@ -604,7 +640,7 @@ export default function App() {
           {/* ───────── FULL-BLEED FOG RISK MAP ───────── */}
           {section === 'map' && (
             <div className="relative h-full w-full">
-              <MapView plan={plan} option={option} focusAirport={focusAirport} />
+              <MapView plan={plan} option={option} focusAirport={focusAirport} lang={lang} reports={reports} me={me} />
               {plan && option ? (
                 <div className="pointer-events-auto absolute bottom-3 right-3 left-3 z-20 mx-auto max-w-md sm:left-auto sm:right-3 sm:w-[360px]">
                   <div className="rounded-2xl bg-[#071021]/90 p-3.5 shadow-2xl ring-1 ring-white/15 backdrop-blur-xl">
@@ -660,6 +696,9 @@ export default function App() {
                 autoExpand={settings.autoExpandSafety}
                 onGoPlanner={() => setSection('planner')}
               />
+              <div className="mt-5">
+                <RoadReports plan={plan} reports={reports} lang={lang} onSent={(r) => setReports((list) => [r, ...list])} />
+              </div>
             </div>
           )}
 

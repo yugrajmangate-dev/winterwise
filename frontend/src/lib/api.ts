@@ -67,3 +67,23 @@ export function speakText(text: string, lang: 'hi' | 'en') {
     body: JSON.stringify({ text, lang }),
   });
 }
+
+export type { AltRoute } from '../../../backend/src/service/planTrip';
+export type { Report, ReportKind } from '../../../backend/src/service/reports';
+type Report = import('../../../backend/src/service/reports').Report;
+
+/** Drivers' reports from the last 6 hours inside a box around the route. */
+export async function listReports(box: { minLat: number; minLon: number; maxLat: number; maxLon: number }) {
+  const q = new URLSearchParams(Object.entries(box).map(([k, v]) => [k, v.toFixed(3)]));
+  return (await call<{ reports: Report[] }>(`/reports?${q}`)).reports;
+}
+
+export async function sendReport(r: { lat: number; lon: number; kind: Report['kind']; note: string }) {
+  return (
+    await call<{ report: Report }>('/reports', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(r),
+    })
+  ).report;
+}

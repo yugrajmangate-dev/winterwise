@@ -4,6 +4,7 @@ import { defaultStart, fromIstInput, toIstInput } from '../lib/format';
 import type { Lang } from '../lib/storage';
 import { IconClock, IconSparkles, IconSwap } from './Icons';
 import PlaceInput from './PlaceInput';
+import { locateOnce, nameSpot } from '../lib/position';
 
 export const PRESETS: { label: string; from: Spot; to: Spot }[] = [
   { label: 'Delhi → Agra', from: { name: 'Delhi', lat: 28.6139, lon: 77.209 }, to: { name: 'Agra', lat: 27.1767, lon: 78.0081 } },
@@ -29,6 +30,8 @@ interface Props {
 
 export default function TripForm({ busy, onSubmit, lang, syncedTrip }: Props) {
   const [from, setFrom] = useState<Spot | null>(PRESETS[0]!.from);
+  const [locating, setLocating] = useState(false);
+  const [locError, setLocError] = useState<string | null>(null);
   const [to, setTo] = useState<Spot | null>(PRESETS[0]!.to);
   const [start, setStart] = useState(defaultStart());
 
@@ -115,6 +118,28 @@ export default function TripForm({ busy, onSubmit, lang, syncedTrip }: Props) {
           placeholder="e.g. Agra"
           dotClass="bg-emerald-400"
         />
+      </div>
+      <div className="-mt-2">
+        <button
+          type="button"
+          disabled={locating}
+          onClick={async () => {
+            setLocating(true);
+            setLocError(null);
+            try {
+              const f = await locateOnce();
+              setFrom({ name: nameSpot(f.lat, f.lon), lat: f.lat, lon: f.lon });
+            } catch (e) {
+              setLocError((e as Error).message);
+            } finally {
+              setLocating(false);
+            }
+          }}
+          className="mt-1.5 text-xs font-semibold text-cyan-300 hover:text-cyan-200 disabled:opacity-60 cursor-pointer"
+        >
+          ◎ {locating ? (lang === 'hi' ? 'ढूँढ रहे हैं…' : 'Locating…') : lang === 'hi' ? 'शुरुआत: मेरी लोकेशन' : 'Start from my location'}
+        </button>
+        {locError && <p className="mt-1 text-[11px] text-amber-300">{locError}</p>}
       </div>
 
       {/* Date / Time + Quick chips */}

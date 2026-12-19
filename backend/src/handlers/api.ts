@@ -2,6 +2,7 @@
  * Lambda entry points behind API Gateway (HTTP API, payload v2).
  *   POST /plan          -> plan a trip
  *   GET  /places?q=Agra -> search places in India
+ *   POST /reports, GET /reports?minLat=..  -> drivers' fog/hazard reports
  */
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from 'aws-lambda';
 import { amazonLocationRoutes, withFallback } from '../adapters/amazonRoutes';
@@ -10,7 +11,7 @@ import { parseSpeakRequest, pollySpeaker, type Speaker } from '../adapters/polly
 import { cachedByPoint, TtlCache } from '../adapters/cache';
 import { hourlyAir, type PointAir } from '../adapters/airQuality';
 import {
-  dynamoStore, eventBridgeScheduler, logMailer, logScheduler, memoryStore, sesMailer,
+  dynamoReportStore, dynamoStore, eventBridgeScheduler, logMailer, logScheduler, memoryStore, sesMailer,
 } from '../adapters/tripInfra';
 import { searchPlaces } from '../adapters/geocode';
 import { latestAirportReports } from '../adapters/airports';
@@ -19,6 +20,9 @@ import { osrm } from '../adapters/route';
 import { hourlyForecasts } from '../adapters/weather';
 import type { PointForecast } from '../core/planner';
 import { BadRequest, parsePlanRequest, planTrip, type PlanDeps } from '../service/planTrip';
+import {
+  memoryReportStore, parseBox, parseReport, RateLimiter, REPORT_TTL_S, type ReportStore,
+} from '../service/reports';
 import { createTrip, publicTrip, recheckTrip, stopTrip, type TripDeps } from '../service/trips';
 
 const CORS = {
@@ -215,3 +219,39 @@ export async function speakHandler(
 }
 
 export const speak = (event: APIGatewayProxyEventV2) => speakHandler(event);
+
+// ---- Drivers' road reports -----------------------------------------------
+
+const reportStore: ReportStore = env.TRIPS_TABLE
+  ? dynamoReportStore(env.TRIPS_TABLE, env.DYNAMODB_ENDPOINT || undefined)
+  : memoryReportStore();
+/** 5 reports per address per hour. */
+const reportLimiter = new RateLimiter(5, 3600);
+
+export async function reportsHandler(
+  event: APIGatewayProxyEventV2,
+  deps: { store: ReportStore; limiter: RateLimiter; now: () => number; newId: () => string } = {
+    store: reportStore,
+    limiter: reportLimiter,
+    now: () => Math.floor(Date.now() / 1000),
+    newId: () => crypto.randomUUID(),
+  },
+): Promise<APIGatewayProxyStructuredResultV2> {
+  const method = event.requestContext?.http?.method ?? 'GET';
+  const nowS = deps.now();
+  try {
+    if (method === 'POST') {
+      const report = parseReport(parseBody(event), nowS, deps.newId());
+      const ip = event.requestContext?.http?.sourceIp ?? 'unknown';
+      if (!deps.limiter.allow(ip, nowS)) return json(429, { error: 'Too many reports from here. Try again in an hour.' });
+      await deps.store.put(report);
+      return json(201, { report });
+    }
+    const box = parseBox(event.queryStringParameters ?? {});
+    return json(200, { reports: await deps.store.recent(box, nowS - REPORT_TTL_S) });
+  } catch (e) {
+    return errorResponse(e);
+  }
+}
+
+export const reports = (event: APIGatewayProxyEventV2) => reportsHandler(event);

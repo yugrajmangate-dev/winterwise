@@ -8,7 +8,9 @@ import {
   type GeoJSONSource,
 } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import type { AirportReport, PlanResponse, StartOption } from '../lib/api';
+import type { AirportReport, PlanResponse, Report, StartOption } from '../lib/api';
+import type { Fix } from '../lib/position';
+import { KIND_META } from './RoadReports';
 import { dayIst, timeIst } from '../lib/format';
 import { colorRoute, type Level } from '../lib/routeGeo';
 
@@ -16,6 +18,44 @@ import { colorRoute, type Level } from '../lib/routeGeo';
 setWorkerUrl(workerUrl);
 
 const STYLE = 'https://tiles.openfreemap.org/styles/positron';
+
+/** Map popups are built outside React, so they read the language from here (set on every render). */
+let LANG: 'en' | 'hi' = 'en';
+const HI: Record<string, string> = {
+  'High fog risk': 'उच्च कोहरा जोखिम',
+  'Medium fog risk': 'मध्यम कोहरा जोखिम',
+  'Low fog risk': 'कम कोहरा जोखिम',
+  Distance: 'दूरी',
+  'Est. passing': 'पहुँचने का समय',
+  'Start option': 'प्रस्थान',
+  'Live airport report': 'लाइव एयरपोर्ट रिपोर्ट',
+  'Forecast data': 'पूर्वानुमान',
+  'Est. arrival': 'अनुमानित आगमन',
+  Temperature: 'तापमान',
+  Humidity: 'नमी',
+  Wind: 'हवा',
+  'Fog reported': 'कोहरा रिपोर्ट',
+  'No fog': 'कोहरा नहीं',
+  Visibility: 'दृश्यता',
+  'Fog flag': 'कोहरा',
+  Yes: 'हाँ',
+  No: 'नहीं',
+  Observed: 'समय',
+  'Raw METAR': 'पूरी METAR रिपोर्ट',
+  'Selected start': 'चुना गया प्रस्थान',
+  Clean: 'साफ़',
+  Moderate: 'मध्यम',
+  Poor: 'खराब',
+  Severe: 'बहुत खराब',
+  'Fog Legend': 'कोहरा संकेत',
+  'Origin / Destination': 'शुरुआत / मंज़िल',
+  'Town stops': 'कस्बे',
+  'Airport visibility': 'एयरपोर्ट दृश्यता',
+  'Show real fog from satellite': 'सैटेलाइट से असली कोहरा देखें',
+  'Satellite on': 'सैटेलाइट चालू',
+};
+const T = (en: string) => (LANG === 'hi' ? (HI[en] ?? en) : en);
+
 
 const LEVEL_META: Record<Level, { label: string; color: string; pillBg: string; pillText: string; dotRing: string }> = {
   H: {
@@ -76,10 +116,10 @@ function normalizeLevel(ch: string | undefined): Level {
 
 function smogBand(pm: number | null): { label: string; bg: string; fg: string } | null {
   if (pm == null) return null;
-  if (pm <= 60) return { label: `Clean (${pm} µg/m³)`, bg: '#dcfce7', fg: '#166534' };
-  if (pm <= 90) return { label: `Moderate (${pm} µg/m³)`, bg: '#fef9c3', fg: '#854d0e' };
-  if (pm <= 250) return { label: `Poor (${pm} µg/m³)`, bg: '#ffedd5', fg: '#9a3412' };
-  return { label: `Severe (${pm} µg/m³)`, bg: '#fee2e2', fg: '#991b1b' };
+  if (pm <= 60) return { label: `${T('Clean')} (${pm} µg/m³)`, bg: '#dcfce7', fg: '#166534' };
+  if (pm <= 90) return { label: `${T('Moderate')} (${pm} µg/m³)`, bg: '#fef9c3', fg: '#854d0e' };
+  if (pm <= 250) return { label: `${T('Poor')} (${pm} µg/m³)`, bg: '#ffedd5', fg: '#9a3412' };
+  return { label: `${T('Severe')} (${pm} µg/m³)`, bg: '#fee2e2', fg: '#991b1b' };
 }
 
 function hourAtStop(stop: Stop, startS: number): Stop['hours'][number] | null {
@@ -154,16 +194,16 @@ function buildSegmentPopup(plan: PlanResponse, option: StartOption, segIndex: nu
   const card = createPopupShell(meta.color);
 
   const header = el('div', 'flex items-center justify-between gap-2 mb-2');
-  header.appendChild(createBadge(meta.label, meta.pillBg, meta.pillText));
+  header.appendChild(createBadge(T(meta.label), meta.pillBg, meta.pillText));
   header.appendChild(el('span', 'text-[11px] font-medium text-slate-400 tabular-nums', `Seg ${segIndex + 1}`));
   card.appendChild(header);
 
   const rows = el('div', 'divide-y divide-slate-100');
-  addDetailRow(rows, 'Distance', `${formatKm(fromKm)} – ${formatKm(toKm)} km`);
+  addDetailRow(rows, T('Distance'), `${formatKm(fromKm)} – ${formatKm(toKm)} km`);
   if (passingTimeS != null) {
-    addDetailRow(rows, 'Est. passing', `${timeIst(passingTimeS)} · ${dayIst(passingTimeS)}`);
+    addDetailRow(rows, T('Est. passing'), `${timeIst(passingTimeS)} · ${dayIst(passingTimeS)}`);
   }
-  addDetailRow(rows, 'Start option', `${timeIst(option.startS)}`);
+  addDetailRow(rows, T('Start option'), `${timeIst(option.startS)}`);
   card.appendChild(rows);
 
   const sourceWrap = el('div', 'mt-2.5 pt-2 border-t border-slate-100');
@@ -171,7 +211,7 @@ function buildSegmentPopup(plan: PlanResponse, option: StartOption, segIndex: nu
   const srcRow = el('div', 'flex items-center gap-1.5');
   srcRow.appendChild(
     createBadge(
-      isLive ? 'Live airport report' : 'Forecast data',
+      isLive ? T('Live airport report') : T('Forecast data'),
       isLive ? 'rgba(6, 182, 212, 0.14)' : 'rgba(15, 23, 42, 0.08)',
       isLive ? '#0e7490' : '#334155',
     ),
@@ -202,11 +242,11 @@ function buildTownPopup(plan: PlanResponse, option: StartOption, stop: Stop): HT
   card.appendChild(header);
 
   const rows = el('div', 'divide-y divide-slate-100');
-  addDetailRow(rows, 'Est. arrival', `${timeIst(arrivalS)} · ${dayIst(arrivalS)}`);
+  addDetailRow(rows, T('Est. arrival'), `${timeIst(arrivalS)} · ${dayIst(arrivalS)}`);
   if (h) {
-    addDetailRow(rows, 'Temperature', `${h.tempC}°C`);
-    addDetailRow(rows, 'Humidity', `${h.humidity}%`);
-    addDetailRow(rows, 'Wind', `${h.windKmh} km/h`);
+    addDetailRow(rows, T('Temperature'), `${h.tempC}°C`);
+    addDetailRow(rows, T('Humidity'), `${h.humidity}%`);
+    addDetailRow(rows, T('Wind'), `${h.windKmh} km/h`);
   }
   card.appendChild(rows);
 
@@ -233,7 +273,7 @@ function buildAirportPopup(airport: AirportReport): HTMLElement {
   header.appendChild(titleWrap);
   header.appendChild(
     createBadge(
-      foggy ? 'Fog reported' : 'No fog',
+      foggy ? T('Fog reported') : T('No fog'),
       foggy ? 'rgba(220, 38, 38, 0.12)' : 'rgba(6, 182, 212, 0.14)',
       foggy ? '#b91c1c' : '#0e7490',
     ),
@@ -248,14 +288,14 @@ function buildAirportPopup(airport: AirportReport): HTMLElement {
       : 'Unavailable';
 
   const rows = el('div', 'divide-y divide-slate-100');
-  addDetailRow(rows, 'Visibility', visText);
-  addDetailRow(rows, 'Fog flag', airport.fog ? 'Yes' : 'No');
-  addDetailRow(rows, 'Observed', `${timeIst(airport.timeS)} · ${dayIst(airport.timeS)}`);
+  addDetailRow(rows, T('Visibility'), visText);
+  addDetailRow(rows, T('Fog flag'), airport.fog ? T('Yes') : T('No'));
+  addDetailRow(rows, T('Observed'), `${timeIst(airport.timeS)} · ${dayIst(airport.timeS)}`);
   card.appendChild(rows);
 
   if (airport.raw) {
     const rawWrap = el('div', 'mt-2 pt-2 border-t border-slate-100');
-    rawWrap.appendChild(el('div', 'text-[10px] font-semibold uppercase tracking-wide text-slate-400 mb-1', 'Raw METAR'));
+    rawWrap.appendChild(el('div', 'text-[10px] font-semibold uppercase tracking-wide text-slate-400 mb-1', T('Raw METAR')));
     const code = el(
       'code',
       'block rounded-md bg-slate-900 px-2 py-1.5 text-[10px] leading-relaxed text-cyan-200 break-all font-mono',
@@ -287,11 +327,11 @@ function buildEndpointPopup(plan: PlanResponse, option: StartOption | null, role
 
   const rows = el('div', 'mt-2 divide-y divide-slate-100');
   if (role === 'from') {
-    addDetailRow(rows, 'Distance', '0 km');
-    if (option) addDetailRow(rows, 'Selected start', `${timeIst(option.startS)} · ${dayIst(option.startS)}`);
+    addDetailRow(rows, T('Distance'), '0 km');
+    if (option) addDetailRow(rows, T('Selected start'), `${timeIst(option.startS)} · ${dayIst(option.startS)}`);
   } else {
-    addDetailRow(rows, 'Distance', `${formatKm(Math.round(plan.route.distanceKm))} km`);
-    if (option) addDetailRow(rows, 'Est. arrival', `${timeIst(option.arriveS)} · ${dayIst(option.arriveS)}`);
+    addDetailRow(rows, T('Distance'), `${formatKm(Math.round(plan.route.distanceKm))} km`);
+    if (option) addDetailRow(rows, T('Est. arrival'), `${timeIst(option.arriveS)} · ${dayIst(option.arriveS)}`);
   }
   card.appendChild(rows);
   return card;
@@ -320,9 +360,15 @@ interface Props {
   plan: PlanResponse | null;
   option: StartOption | null;
   focusAirport?: { station: string; nonce: number } | null;
+  lang?: 'en' | 'hi';
+  /** Drivers' road reports to pin on the map. */
+  reports?: Report[];
+  /** Live position in drive mode. */
+  me?: Fix | null;
 }
 
-export default function MapView({ plan, option, focusAirport }: Props) {
+export default function MapView({ plan, option, focusAirport, lang = 'en', reports = [], me = null }: Props) {
+  LANG = lang;
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MlMap | null>(null);
   const readyRef = useRef(false);
@@ -333,6 +379,8 @@ export default function MapView({ plan, option, focusAirport }: Props) {
   const endpointMarkersRef = useRef<Marker[]>([]);
   const townMarkersRef = useRef<TownMarkerEntry[]>([]);
   const airportMarkersRef = useRef<Marker[]>([]);
+  const reportMarkersRef = useRef<Marker[]>([]);
+  const meMarkerRef = useRef<Marker | null>(null);
   const popupRef = useRef<Popup | null>(null);
   const activePopupRef = useRef<PopupContext | null>(null);
 
@@ -396,6 +444,14 @@ export default function MapView({ plan, option, focusAirport }: Props) {
     if (!m || !readyRef.current) return;
     const src = m.getSource('route') as GeoJSONSource | undefined;
     if (!src) return;
+    (m.getSource('alts') as GeoJSONSource | undefined)?.setData({
+      type: 'FeatureCollection',
+      features: (p?.alternatives ?? []).map((a) => ({
+        type: 'Feature',
+        properties: {},
+        geometry: { type: 'LineString', coordinates: a.line },
+      })),
+    });
     if (!p || !opt) {
       src.setData({ type: 'FeatureCollection', features: [] });
       return;
@@ -453,6 +509,14 @@ export default function MapView({ plan, option, focusAirport }: Props) {
         source: 'satellite',
         layout: { visibility: 'none' },
         paint: { 'raster-opacity': 0.9 },
+      });
+      m.addSource('alts', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+      m.addLayer({
+        id: 'alts',
+        type: 'line',
+        source: 'alts',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: { 'line-color': '#64748b', 'line-width': 4, 'line-opacity': 0.75, 'line-dasharray': [1.5, 1.5] },
       });
       m.addSource('route', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
       m.addLayer({
@@ -660,6 +724,46 @@ export default function MapView({ plan, option, focusAirport }: Props) {
     renderPopup({ kind: 'airport', airportIndex, lngLat: [airport.lon, airport.lat] });
   }, [focusAirport, renderPopup]);
 
+  // Pins for drivers' road reports.
+  useEffect(() => {
+    const m = mapRef.current;
+    reportMarkersRef.current.forEach((mk) => mk.remove());
+    reportMarkersRef.current = [];
+    if (!m) return;
+    reportMarkersRef.current = reports.map((r) => {
+      const meta = KIND_META[r.kind];
+      const pin = el(
+        'div',
+        'flex h-7 w-7 items-center justify-center rounded-full bg-white text-sm shadow-lg ring-2 ring-amber-400',
+        meta.icon,
+      );
+      const mins = Math.max(0, Math.round((Date.now() / 1000 - r.createdAtS) / 60));
+      const label = `${LANG === 'hi' ? meta.hi : meta.en} · ${mins} min${r.note ? ` · ${r.note}` : ''}`;
+      pin.title = label;
+      pin.setAttribute('aria-label', label);
+      return new Marker({ element: pin, anchor: 'center' }).setLngLat([r.lon, r.lat]).addTo(m);
+    });
+  }, [reports]);
+
+  // Live position dot in drive mode.
+  useEffect(() => {
+    const m = mapRef.current;
+    if (!m) return;
+    if (!me) {
+      meMarkerRef.current?.remove();
+      meMarkerRef.current = null;
+      return;
+    }
+    if (!meMarkerRef.current) {
+      const dot = el('div', 'h-4 w-4 rounded-full border-2 border-white bg-blue-500 shadow-[0_0_0_6px_rgba(59,130,246,0.3)]');
+      dot.setAttribute('aria-label', 'You are here');
+      meMarkerRef.current = new Marker({ element: dot, anchor: 'center' }).setLngLat([me.lon, me.lat]).addTo(m);
+      m.easeTo({ center: [me.lon, me.lat], zoom: Math.max(m.getZoom(), 9), duration: 600 });
+    } else {
+      meMarkerRef.current.setLngLat([me.lon, me.lat]);
+    }
+  }, [me]);
+
   const [y, mo, d] = satDay.split('-').map(Number);
   const dayLabel = new Date(Date.UTC(y!, mo! - 1, d!)).toLocaleDateString('en-IN', {
     day: 'numeric',
@@ -682,7 +786,7 @@ export default function MapView({ plan, option, focusAirport }: Props) {
         }`}
         title="Real fog shows as a smooth white sheet over the plains"
       >
-        🛰 {sat ? `Satellite on · ${dayLabel}, ~1:30 PM` : 'Show real fog from satellite'}
+        🛰 {sat ? `${T('Satellite on')} · ${dayLabel}, ~1:30 PM` : T('Show real fog from satellite')}
       </button>
 
       {/* Compact floating map legend */}
@@ -690,7 +794,7 @@ export default function MapView({ plan, option, focusAirport }: Props) {
         {legendOpen ? (
           <div className="rounded-xl bg-slate-900/88 p-2.5 text-[11px] text-slate-100 shadow-xl ring-1 ring-white/15 backdrop-blur-md">
             <div className="mb-1.5 flex items-center justify-between gap-4">
-              <span className="font-semibold tracking-wide text-cyan-300 uppercase text-[10px]">Fog Legend</span>
+              <span className="font-semibold tracking-wide text-cyan-300 uppercase text-[10px]">{T('Fog Legend')}</span>
               <button
                 type="button"
                 onClick={() => setLegendOpen(false)}
@@ -703,31 +807,31 @@ export default function MapView({ plan, option, focusAirport }: Props) {
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <span className="h-2 w-4 rounded-full bg-fog-high" />
-                <span>High fog risk</span>
+                <span>{T('High fog risk')}</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="h-2 w-4 rounded-full bg-fog-medium" />
-                <span>Medium fog risk</span>
+                <span>{T('Medium fog risk')}</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="h-2 w-4 rounded-full bg-fog-low" />
-                <span>Low fog risk</span>
+                <span>{T('Low fog risk')}</span>
               </div>
               <div className="my-1.5 border-t border-white/10" />
               <div className="flex items-center gap-2">
                 <span className="h-2.5 w-2.5 rounded-full bg-cyan-400 ring-1 ring-white/80" />
                 <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 ring-1 ring-white/80 -ml-1" />
-                <span>Origin / Destination</span>
+                <span>{T('Origin / Destination')}</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="h-2.5 w-2.5 rounded-full border-2 border-white bg-amber-500" />
-                <span>Town stops</span>
+                <span>{T('Town stops')}</span>
               </div>
               <div className="flex items-center gap-2">
                 <span className="rounded bg-slate-800 px-1 py-px text-[9px] font-semibold text-cyan-200 ring-1 ring-cyan-400/40">
                   ✈
                 </span>
-                <span>Airport visibility</span>
+                <span>{T('Airport visibility')}</span>
               </div>
             </div>
           </div>

@@ -7,10 +7,11 @@
  *   SENDER_EMAIL         SES verified sender
  */
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBDocumentClient, GetCommand, PutCommand, ScanCommand } from '@aws-sdk/lib-dynamodb';
 import { CreateScheduleCommand, SchedulerClient } from '@aws-sdk/client-scheduler';
 import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
 import type { Mailer, Scheduler, Trip, TripStore } from '../service/trips';
+import { inBox, type Report, type ReportStore } from '../service/reports';
 
 export function dynamoStore(table: string, endpoint?: string): TripStore {
   const doc = DynamoDBDocumentClient.from(new DynamoDBClient(endpoint ? { endpoint } : {}), {
@@ -96,6 +97,38 @@ export function logMailer(): Mailer {
   return {
     async send(to, subject, text) {
       console.log(`[local mail] to ${to}: ${subject}\n${text}\n`);
+    },
+  };
+}
+
+/**
+ * Road reports live in the trips table under "r#" ids and expire by TTL after 6 hours.
+ * Reading scans the (small) table; at real scale this would be a GSI on a time bucket.
+ */
+export function dynamoReportStore(table: string, endpoint?: string): ReportStore {
+  const doc = DynamoDBDocumentClient.from(new DynamoDBClient(endpoint ? { endpoint } : {}));
+  return {
+    async put(r) {
+      await doc.send(new PutCommand({ TableName: table, Item: { ...r, id: `r#${r.id}` } }));
+    },
+    async recent(box, sinceS) {
+      const out: Report[] = [];
+      let start: Record<string, unknown> | undefined;
+      do {
+        const page = await doc.send(
+          new ScanCommand({
+            TableName: table,
+            FilterExpression: 'begins_with(id, :p) AND createdAtS > :since',
+            ExpressionAttributeValues: { ':p': 'r#', ':since': sinceS },
+            ExclusiveStartKey: start,
+          }),
+        );
+        for (const it of (page.Items ?? []) as Report[]) {
+          if (inBox(it, box)) out.push({ ...it, id: it.id.slice(2) });
+        }
+        start = page.LastEvaluatedKey;
+      } while (start);
+      return out.sort((a, b) => b.createdAtS - a.createdAtS).slice(0, 100);
     },
   };
 }

@@ -10,6 +10,9 @@ import { latestPerStation, type AirportReport } from '../core/metar';
 import { plan, type PlanResult, type PointForecast } from '../core/planner';
 import { thinLine, type RouteProvider } from '../adapters/route';
 import { fogTimeline, type TimelineHour } from '../core/timeline';
+import { nearestTown } from '../core/towns';
+import { haversineKm } from '../core/geo';
+import type { Route } from '../adapters/route';
 
 export interface Spot {
   name: string;
@@ -58,13 +61,86 @@ export interface PlanResponse {
   bestStretches: FogStretch[];
   airports: AirportReport[];
   alongTheWay: Stop[];
+  /** Other roads between the same places, planned for the same start (empty when there are none). */
+  alternatives: AltRoute[];
   /** Route-wide fog by hour over the planning window (same score as the planner). */
   timeline: TimelineHour[];
   answer: Answer & { by: string };
   generatedAtS: number;
 }
 
+export interface AltRoute {
+  line: LonLat[];
+  distanceKm: number;
+  durationS: number;
+  /** A town near the middle of this road, to tell routes apart ("via Mathura"). */
+  via: string | null;
+  viaHi: string | null;
+  planned: { startS: number; highKm: number; mediumKm: number };
+  best: { startS: number; arriveS: number; highKm: number; mediumKm: number };
+}
+
 export class BadRequest extends Error {}
+
+/** A known town on this road that the main road does not pass, to tell roads apart ("via Kanpur"). */
+export function viaTown(line: LonLat[], mainLine: LonLat[]): { name: string; hi: string | null } | null {
+  const step = Math.max(1, Math.floor(line.length / 60));
+  const mainStep = Math.max(1, Math.floor(mainLine.length / 300));
+  const fromMain = (lat: number, lon: number) => {
+    let d = Infinity;
+    for (let i = 0; i < mainLine.length; i += mainStep) {
+      const p = mainLine[i]!;
+      d = Math.min(d, haversineKm(lat, lon, p[1], p[0]));
+    }
+    return d;
+  };
+  let best: { name: string; hi: string | null; away: number } | null = null;
+  for (let i = step; i < line.length - step; i += step) {
+    const [lon, lat] = line[i]!;
+    const t = nearestTown(lat, lon, 12);
+    if (!t) continue;
+    const away = fromMain(lat, lon);
+    if (away > 10 && (!best || away > best.away)) best = { name: t.name, hi: t.hi ?? null, away };
+  }
+  return best ? { name: best.name, hi: best.hi } : null;
+}
+
+/** Plan each alternative road the same way as the main one. A failure on one only drops that one. */
+async function planAlternatives(
+  alts: Route[],
+  main: Route,
+  req: PlanRequest,
+  deps: PlanDeps,
+  airports: AirportReport[],
+  nowS: number,
+): Promise<AltRoute[]> {
+  const useful = alts.filter(
+    (a) => a.distanceKm <= main.distanceKm * 1.35 && Math.abs(a.distanceKm - main.distanceKm) >= 1,
+  );
+  const out = await Promise.all(
+    useful.map(async (a): Promise<AltRoute | null> => {
+      try {
+        const points = sampleRoute(a.line, a.durationS);
+        const forecasts = await deps.forecasts(points);
+        const r = plan({ points, forecasts, plannedStartS: req.plannedStartS, nowS, airports });
+        if (!r) return null;
+        const town = viaTown(a.line, main.line);
+        return {
+          line: thinLine(a.line, 200),
+          distanceKm: Math.round(a.distanceKm),
+          durationS: a.durationS,
+          via: town?.name ?? null,
+          viaHi: town?.hi ?? null,
+          planned: { startS: r.planned.startS, highKm: r.planned.highKm, mediumKm: r.planned.mediumKm },
+          best: { startS: r.best.startS, arriveS: r.best.arriveS, highKm: r.best.highKm, mediumKm: r.best.mediumKm },
+        };
+      } catch {
+        return null;
+      }
+    }),
+  );
+  return out.filter((x): x is AltRoute => x !== null);
+}
 
 function isSpot(x: unknown): x is Spot {
   const s = x as Spot;
@@ -95,7 +171,10 @@ export function parsePlanRequest(body: unknown, nowS: number): PlanRequest {
 
 export async function planTrip(req: PlanRequest, deps: PlanDeps): Promise<PlanResponse> {
   const nowS = deps.now();
-  const route = await deps.routes.route(req.from, req.to);
+  const routes = deps.routes.routes
+    ? await deps.routes.routes(req.from, req.to, 3)
+    : [await deps.routes.route(req.from, req.to)];
+  const route = routes[0]!;
   if (route.distanceKm > 1500) throw new BadRequest('That trip is too long for one plan; try a shorter leg.');
   const points = sampleRoute(route.line, route.durationS);
 
@@ -115,6 +194,8 @@ export async function planTrip(req: PlanRequest, deps: PlanDeps): Promise<PlanRe
 
   const result = plan({ points, forecasts, plannedStartS: req.plannedStartS, nowS, airports });
   if (!result) throw new BadRequest('The forecast does not cover that whole trip yet. Try a start within the next 2 days.');
+
+  const alternatives = routes.length > 1 ? await planAlternatives(routes.slice(1), route, req, deps, airports, nowS) : [];
 
   const plannedStretches = fogStretches(result.plannedSegments, points);
   const bestStretches = fogStretches(result.bestSegments, points);
@@ -158,6 +239,7 @@ export async function planTrip(req: PlanRequest, deps: PlanDeps): Promise<PlanRe
       result.options[0]?.startS ?? result.planned.startS,
       result.options[result.options.length - 1]?.startS ?? result.planned.startS,
     ),
+    alternatives,
     timeline: fogTimeline(
       points,
       forecasts,

@@ -8,9 +8,9 @@ import { haversineKm } from '../core/geo';
 import { UpstreamError } from './http';
 import type { Route, RouteProvider } from './route';
 
-/** Turn a CalculateRoutes response into our Route (car, first route, all legs joined). */
-export function parseAmazonRoute(resp: CalculateRoutesResponse): Route {
-  const r = resp.Routes?.[0];
+/** Turn a CalculateRoutes response into our Route (car, route `index`, all legs joined). */
+export function parseAmazonRoute(resp: CalculateRoutesResponse, index = 0): Route {
+  const r = resp.Routes?.[index];
   if (!r?.Legs?.length) throw new UpstreamError('route', 'Amazon Location returned no route');
   const line: LonLat[] = [];
   let legDistance = 0;
@@ -37,19 +37,34 @@ export function parseAmazonRoute(resp: CalculateRoutesResponse): Route {
 
 export function amazonLocationRoutes(region = process.env.AWS_REGION ?? 'ap-south-1'): RouteProvider {
   const client = new GeoRoutesClient({ region });
+  const call = (from: { lat: number; lon: number }, to: { lat: number; lon: number }, alternatives: number) =>
+    client.send(
+      new CalculateRoutesCommand({
+        Origin: [from.lon, from.lat],
+        Destination: [to.lon, to.lat],
+        TravelMode: 'Car',
+        LegGeometryFormat: 'Simple',
+        LegAdditionalFeatures: ['Summary'],
+        ...(alternatives > 0 ? { MaxAlternatives: alternatives } : {}),
+      }),
+      { abortSignal: AbortSignal.timeout(10000) },
+    );
   return {
     async route(from, to) {
-      const resp = await client.send(
-        new CalculateRoutesCommand({
-          Origin: [from.lon, from.lat],
-          Destination: [to.lon, to.lat],
-          TravelMode: 'Car',
-          LegGeometryFormat: 'Simple',
-          LegAdditionalFeatures: ['Summary'],
-        }),
-        { abortSignal: AbortSignal.timeout(10000) },
-      );
-      return parseAmazonRoute(resp);
+      return parseAmazonRoute(await call(from, to, 0));
+    },
+    async routes(from, to, max) {
+      const resp = await call(from, to, Math.max(0, max - 1));
+      const out: Route[] = [];
+      for (let i = 0; i < (resp.Routes?.length ?? 0); i++) {
+        try {
+          out.push(parseAmazonRoute(resp, i));
+        } catch {
+          /* skip a broken alternative */
+        }
+      }
+      if (out.length === 0) throw new UpstreamError('route', 'Amazon Location returned no route');
+      return out;
     },
   };
 }
@@ -63,6 +78,14 @@ export function withFallback(primary: RouteProvider, fallback: RouteProvider, on
       } catch (e) {
         onFallback?.(e);
         return fallback.route(from, to);
+      }
+    },
+    async routes(from, to, max) {
+      try {
+        return primary.routes ? await primary.routes(from, to, max) : [await primary.route(from, to)];
+      } catch (e) {
+        onFallback?.(e);
+        return fallback.routes ? fallback.routes(from, to, max) : [await fallback.route(from, to)];
       }
     },
   };

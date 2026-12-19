@@ -173,6 +173,31 @@ Resources:
             Method: POST
     Metadata: *esbuild
 
+  ReportsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/
+      Handler: api.reports
+      Description: Drivers' short-lived fog and road hazard reports
+      Timeout: 10
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TripsTable
+      Events:
+        Post:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /reports
+            Method: POST
+        List:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /reports
+            Method: GET
+    Metadata: *esbuild
+
   RecheckFunction:
     Type: AWS::Serverless::Function
     Properties:
