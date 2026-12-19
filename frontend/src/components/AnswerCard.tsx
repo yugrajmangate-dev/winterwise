@@ -11,6 +11,7 @@ import {
   IconStop,
   IconVolume,
 } from './Icons';
+import { SAFETY_TIPS } from '../lib/safety';
 
 interface Props {
   plan: PlanResponse;
@@ -27,20 +28,6 @@ const CONF_STYLE: Record<string, string> = {
   low: 'bg-slate-500/20 text-slate-300 ring-1 ring-slate-400/30',
 };
 
-const SAFETY_TIPS = {
-  en: [
-    'Slow down so you can stop well within the distance you can see.',
-    'Use low beam and fog lamps; high beam reflects off fog and reduces visibility.',
-    'Keep a generous following gap and track the left edge line, not tail lights ahead.',
-    'Never stop on the carriageway; pull completely off the road with hazard lights on.',
-  ],
-  hi: [
-    'गति धीमी रखें ताकि जितनी दूरी दिखाई दे, उतनी ही दूरी में गाड़ी रोक सकें।',
-    'लो बीम और फॉग लैंप का उपयोग करें; हाई बीम कोहरे से टकराकर आँखों को चौंधियाता है।',
-    'आगे की गाड़ी से लंबी दूरी रखें और टेल लाइट के बजाय बाएँ किनारे की रेखा का अनुसरण करें।',
-    'मुख्य सड़क पर कभी न रुकें; रुकना ज़रूरी हो तो सड़क से पूरी तरह हटकर हैज़र्ड लाइट जलाएँ।',
-  ],
-};
 
 export default function AnswerCard({
   plan,

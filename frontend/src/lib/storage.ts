@@ -88,3 +88,75 @@ export function saveSettings(settings: UserSettings): void {
     /* ignore */
   }
 }
+
+/** One planned route as it looked at one check: feeds "My Journeys" and the forecast change tracker. */
+export interface RouteCheck {
+  /** Same route and same planned day share a key. */
+  key: string;
+  from: { name: string; lat: number; lon: number };
+  to: { name: string; lat: number; lon: number };
+  plannedStartS: number;
+  checkedAtS: number;
+  bestStartS: number;
+  bestHighKm: number;
+  bestFogKm: number;
+  plannedHighKm: number;
+  plannedFogKm: number;
+  distanceKm: number;
+  /** Highest route fog score in the timeline, 0–100. */
+  worstScore: number;
+  /** Average temperature along the route at the best start, °C; null if unknown. */
+  avgTempC: number | null;
+}
+
+const RECENT_KEY = 'winterwise.recentRoutes.v1';
+
+export function routeKey(
+  from: { lat: number; lon: number },
+  to: { lat: number; lon: number },
+  plannedStartS: number,
+): string {
+  const day = new Date((plannedStartS + 5.5 * 3600) * 1000).toISOString().slice(0, 10);
+  return `${from.lat.toFixed(2)},${from.lon.toFixed(2)}>${to.lat.toFixed(2)},${to.lon.toFixed(2)}@${day}`;
+}
+
+export function loadRecentRoutes(): RouteCheck[] {
+  try {
+    const raw = window.localStorage.getItem(RECENT_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Store the newest check for a route; returns the previous check for the same key (if any) and the new list. */
+export function recordRouteCheck(check: RouteCheck): { previous: RouteCheck | null; list: RouteCheck[] } {
+  const all = loadRecentRoutes();
+  const previous = all.find((r) => r.key === check.key) ?? null;
+  const list = [check, ...all.filter((r) => r.key !== check.key)].slice(0, 20);
+  try {
+    window.localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+  } catch {
+    /* ignore */
+  }
+  return { previous, list };
+}
+
+export function removeRecentRoute(key: string): RouteCheck[] {
+  const list = loadRecentRoutes().filter((r) => r.key !== key);
+  try {
+    window.localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+  } catch {
+    /* ignore */
+  }
+  return list;
+}
+
+export function clearRecentRoutes(): void {
+  try {
+    window.localStorage.removeItem(RECENT_KEY);
+  } catch {
+    /* ignore */
+  }
+}

@@ -9,6 +9,7 @@ import { sampleRoute, type LonLat, type RoutePoint } from '../core/geo';
 import { latestPerStation, type AirportReport } from '../core/metar';
 import { plan, type PlanResult, type PointForecast } from '../core/planner';
 import { thinLine, type RouteProvider } from '../adapters/route';
+import { fogTimeline, type TimelineHour } from '../core/timeline';
 
 export interface Spot {
   name: string;
@@ -57,6 +58,8 @@ export interface PlanResponse {
   bestStretches: FogStretch[];
   airports: AirportReport[];
   alongTheWay: Stop[];
+  /** Route-wide fog by hour over the planning window (same score as the planner). */
+  timeline: TimelineHour[];
   answer: Answer & { by: string };
   generatedAtS: number;
 }
@@ -154,6 +157,13 @@ export async function planTrip(req: PlanRequest, deps: PlanDeps): Promise<PlanRe
       req.to.name,
       result.options[0]?.startS ?? result.planned.startS,
       result.options[result.options.length - 1]?.startS ?? result.planned.startS,
+    ),
+    timeline: fogTimeline(
+      points,
+      forecasts,
+      airports,
+      result.options[0]?.startS ?? result.planned.startS,
+      result.options[result.options.length - 1]?.arriveS ?? result.planned.arriveS,
     ),
     answer,
     generatedAtS: nowS,

@@ -8,12 +8,13 @@ import {
   IconPlane,
   IconRoute,
   IconSettings,
+  IconShield,
   IconX,
   LogoMark,
 } from './Icons';
 import type { Lang } from '../lib/storage';
 
-export type NavSection = 'overview' | 'planner' | 'weather' | 'map' | 'airports' | 'trips' | 'settings';
+export type NavSection = 'overview' | 'planner' | 'weather' | 'map' | 'airports' | 'safety' | 'trips' | 'settings';
 
 export const NAV_ITEMS: {
   id: NavSection;
@@ -25,7 +26,8 @@ export const NAV_ITEMS: {
   { id: 'weather', label: { en: 'Weather Intelligence', hi: 'मौसम जानकारी' }, icon: IconCloudFog },
   { id: 'map', label: { en: 'Fog Risk Map', hi: 'कोहरा जोखिम मानचित्र' }, icon: IconMap },
   { id: 'airports', label: { en: 'Airport Visibility', hi: 'एयरपोर्ट दृश्यता' }, icon: IconPlane },
-  { id: 'trips', label: { en: 'My Saved Trips', hi: 'मेरी सहेजी यात्राएँ' }, icon: IconBookmark },
+  { id: 'safety', label: { en: 'Travel Safety Center', hi: 'यात्रा सुरक्षा केंद्र' }, icon: IconShield },
+  { id: 'trips', label: { en: 'My Journeys', hi: 'मेरी यात्राएँ' }, icon: IconBookmark },
   { id: 'settings', label: { en: 'Settings', hi: 'सेटिंग्स' }, icon: IconSettings },
 ];
 

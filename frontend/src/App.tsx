@@ -2,6 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import AirportVisibilityView from './components/AirportVisibilityView';
 import AlongTheWay from './components/AlongTheWay';
 import AnswerCard from './components/AnswerCard';
+import ChangeTracker from './components/ChangeTracker';
+import FogTimeline from './components/FogTimeline';
+import Journeys from './components/Journeys';
+import SafetyCenter from './components/SafetyCenter';
 import {
   IconArrowRight,
   IconBookmark,
@@ -23,8 +27,14 @@ import StartChart from './components/StartChart';
 import TripForm from './components/TripForm';
 import { getTrip, planTrip, type PlanResponse, type PublicTrip, type Spot } from './lib/api';
 import { dayIst, hoursMinutes, timeIst } from './lib/format';
+import { checkFromPlan } from './lib/journeys';
 import {
+  clearRecentRoutes,
   clearSavedTrips,
+  loadRecentRoutes,
+  recordRouteCheck,
+  removeRecentRoute,
+  type RouteCheck,
   loadSavedTrips,
   loadSettings,
   recordSavedTrip,
@@ -55,6 +65,8 @@ export default function App() {
   const [trip, setTrip] = useState<PublicTrip | null>(null);
   const [savedTrips, setSavedTrips] = useState<SavedTripEntry[]>(() => loadSavedTrips());
   const [syncedTrip, setSyncedTrip] = useState<{ from: Spot; to: Spot; plannedStartS: number } | null>(null);
+  const [recent, setRecent] = useState<RouteCheck[]>(() => loadRecentRoutes());
+  const [check, setCheck] = useState<{ current: RouteCheck; previous: RouteCheck | null } | null>(null);
   const [focusAirport, setFocusAirport] = useState<{ station: string; nonce: number } | null>(null);
 
   const lang = settings.defaultLang;
@@ -68,6 +80,10 @@ export default function App() {
 
   const show = (p: PlanResponse) => {
     setPlan(p);
+    const current = checkFromPlan(p);
+    const { previous, list } = recordRouteCheck(current);
+    setCheck({ current, previous });
+    setRecent(list);
     setSelected(Math.max(0, p.result.options.findIndex((o) => o.startS === p.result.best.startS)));
   };
 
@@ -379,6 +395,7 @@ export default function App() {
                       autoExpandSafety={settings.autoExpandSafety}
                     />
                   )}
+                  {plan && check && <ChangeTracker current={check.current} previous={check.previous} lang={lang} />}
                 </div>
 
                 <div className="flex flex-col gap-5 xl:col-span-7">
@@ -456,6 +473,7 @@ export default function App() {
                       onLangChange={setLang}
                       autoExpandSafety={settings.autoExpandSafety}
                     />
+                    {check && <ChangeTracker current={check.current} previous={check.previous} lang={lang} />}
                     <ReminderCard
                       plan={plan}
                       trip={trip}
@@ -484,6 +502,11 @@ export default function App() {
                       onSelect={setSelected}
                       lang={lang}
                     />
+                  </div>
+                )}
+                {plan && option && (
+                  <div className="ww-card rounded-2xl p-5">
+                    <FogTimeline plan={plan} option={option} lang={lang} compact />
                   </div>
                 )}
               </div>
@@ -568,6 +591,10 @@ export default function App() {
                     />
                   </div>
 
+                  <div className="ww-card rounded-2xl p-5">
+                    <FogTimeline plan={plan} option={option} lang={lang} />
+                  </div>
+
                   <AlongTheWay plan={plan} option={option} lang={lang} />
                 </>
               )}
@@ -623,6 +650,19 @@ export default function App() {
             </div>
           )}
 
+          {/* ───────── TRAVEL SAFETY CENTER ───────── */}
+          {section === 'safety' && (
+            <div className="mx-auto max-w-5xl">
+              <SafetyCenter
+                plan={plan}
+                option={option}
+                lang={lang}
+                autoExpand={settings.autoExpandSafety}
+                onGoPlanner={() => setSection('planner')}
+              />
+            </div>
+          )}
+
           {/* ───────── MY SAVED TRIPS ───────── */}
           {section === 'trips' && (
             <div className="mx-auto max-w-5xl space-y-5">
@@ -638,6 +678,22 @@ export default function App() {
                   lang={lang}
                 />
               )}
+
+              <Journeys
+                recent={recent}
+                lang={lang}
+                busy={busy}
+                onReplan={(r) => {
+                  const nowS = Math.floor(Date.now() / 1000);
+                  // Same clock time; move to the next day(s) if that time has passed.
+                  let startS = r.plannedStartS;
+                  while (startS < nowS + 600) startS += 86400;
+                  setSyncedTrip({ from: r.from, to: r.to, plannedStartS: startS });
+                  setSection('planner');
+                  void run(r.from, r.to, new Date(startS * 1000));
+                }}
+                onRemove={(key) => setRecent(removeRecentRoute(key))}
+              />
 
               <section className="ww-card rounded-2xl p-5">
                 <div className="flex items-center justify-between gap-2 mb-4">
@@ -732,6 +788,8 @@ export default function App() {
                 onClearSaved={() => {
                   clearSavedTrips();
                   setSavedTrips([]);
+                  clearRecentRoutes();
+                  setRecent([]);
                 }}
                 routeSource={plan?.route.source}
               />
