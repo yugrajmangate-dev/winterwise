@@ -553,6 +553,7 @@ export default function App() {
                       autoExpandSafety={settings.autoExpandSafety}
                     />
                     <RouteReportsBanner plan={plan} reports={reports} lang={lang} />
+                    {option && <DriveMode plan={plan} option={option} lang={lang} onPosition={onPosition} reports={reports} />}
                     {check && <ChangeTracker current={check.current} previous={check.previous} lang={lang} />}
                     <ReminderCard
                       plan={plan}
@@ -590,7 +591,6 @@ export default function App() {
                   </div>
                 )}
                 {plan && <Alternatives plan={plan} lang={lang} />}
-                {plan && option && <DriveMode plan={plan} option={option} lang={lang} onPosition={onPosition} reports={reports} />}
               </div>
             </div>
           )}
