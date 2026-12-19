@@ -9,8 +9,10 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, PutCommand, ScanCommand } from '@aws-sdk/lib-dynamodb';
 import { CreateScheduleCommand, SchedulerClient } from '@aws-sdk/client-scheduler';
-import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
-import type { Mailer, Scheduler, Trip, TripStore } from '../service/trips';
+import {
+  CreateEmailIdentityCommand, GetAccountCommand, GetEmailIdentityCommand, NotFoundException, SESv2Client, SendEmailCommand,
+} from '@aws-sdk/client-sesv2';
+import type { EmailStatus, Mailer, Scheduler, Trip, TripStore } from '../service/trips';
 import { inBox, type Report, type ReportStore } from '../service/reports';
 
 export function dynamoStore(table: string, endpoint?: string): TripStore {
@@ -74,7 +76,23 @@ export function logScheduler(): Scheduler {
 
 export function sesMailer(from: string): Mailer {
   const client = new SESv2Client({});
+  let production: boolean | null = null;
   return {
+    async ensureRecipient(email): Promise<EmailStatus> {
+      if (production === null) {
+        production = (await client.send(new GetAccountCommand({}))).ProductionAccessEnabled === true;
+      }
+      if (production) return 'ok';
+      try {
+        const id = await client.send(new GetEmailIdentityCommand({ EmailIdentity: email }));
+        return id.VerifiedForSendingStatus ? 'ok' : 'verification-pending';
+      } catch (e) {
+        if (!(e instanceof NotFoundException)) throw e;
+      }
+      // Sandbox account: SES emails the address a one-time confirmation link.
+      await client.send(new CreateEmailIdentityCommand({ EmailIdentity: email }));
+      return 'verification-sent';
+    },
     async send(to, subject, text, html, headers) {
       await client.send(
         new SendEmailCommand({

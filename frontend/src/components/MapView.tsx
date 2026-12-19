@@ -6,6 +6,7 @@ import {
   Popup,
   setWorkerUrl,
   type GeoJSONSource,
+  type RasterTileSource,
 } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import type { AirportReport, PlanResponse, Report, StartOption } from '../lib/api';
@@ -105,6 +106,37 @@ export function satelliteDate(now = new Date()): string {
   const ist = new Date(now.getTime() + 5.5 * 3600 * 1000);
   if (ist.getUTCHours() < 15) ist.setUTCDate(ist.getUTCDate() - 1);
   return ist.toISOString().slice(0, 10);
+}
+
+/** The day before an ISO date. */
+function dayBefore(date: string): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * NASA publishes a pass a few hours after it is taken, and until then serves black tiles.
+ * Check one tile over north India (z6, x45, y26) and take the newest day that has a picture:
+ * a black JPEG is under 3 KB, a real one is about 10 KB.
+ */
+let satDayPromise: Promise<string> | null = null;
+export function latestSatelliteDay(): Promise<string> {
+  satDayPromise ??= (async () => {
+    let day = satelliteDate();
+    for (let i = 0; i < 3; i++) {
+      try {
+        const res = await fetch(satTiles(day).replace('{z}/{y}/{x}', '6/26/45'));
+        const size = (await res.blob()).size;
+        if (res.ok && size > 3000) return day;
+      } catch {
+        /* try the day before */
+      }
+      day = dayBefore(day);
+    }
+    return dayBefore(satelliteDate());
+  })();
+  return satDayPromise;
 }
 
 const satTiles = (date: string) =>
@@ -365,9 +397,11 @@ interface Props {
   reports?: Report[];
   /** Live position in drive mode. */
   me?: Fix | null;
+  /** Needs Ctrl/⌘ + scroll (two fingers on phones) to move, for maps inside a scrolling page. */
+  cooperative?: boolean;
 }
 
-export default function MapView({ plan, option, focusAirport, lang = 'en', reports = [], me = null }: Props) {
+export default function MapView({ plan, option, focusAirport, lang = 'en', reports = [], me = null, cooperative = true }: Props) {
   LANG = lang;
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MlMap | null>(null);
@@ -388,7 +422,8 @@ export default function MapView({ plan, option, focusAirport, lang = 'en', repor
   const [legendOpen, setLegendOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 640 : true,
   );
-  const satDay = satelliteDate();
+  const [satDay, setSatDay] = useState(() => satelliteDate());
+  const satDayRef = useRef(satDay);
 
   planRef.current = plan;
   optionRef.current = option;
@@ -491,6 +526,22 @@ export default function MapView({ plan, option, focusAirport, lang = 'en', repor
       style: STYLE,
       center: [78.2, 27.8],
       zoom: 5.4,
+      // Keep the map on the subcontinent: the daily satellite pass has gaps elsewhere.
+      maxBounds: [
+        [60, 4],
+        [102, 38],
+      ],
+      minZoom: 3.5,
+      // On a scrolling page, a plain wheel scroll should scroll the page, not zoom the map.
+      cooperativeGestures: cooperative,
+      locale:
+        LANG === 'hi'
+          ? {
+              'CooperativeGesturesHandler.WindowsHelpText': 'नक्शा ज़ूम करने के लिए Ctrl + स्क्रॉल करें',
+              'CooperativeGesturesHandler.MacHelpText': 'नक्शा ज़ूम करने के लिए ⌘ + स्क्रॉल करें',
+              'CooperativeGesturesHandler.MobileHelpText': 'नक्शा हिलाने के लिए दो उँगलियों का उपयोग करें',
+            }
+          : undefined,
       attributionControl: { compact: true },
     });
     m.addControl(new NavigationControl({ showCompass: false }), 'top-right');
@@ -498,9 +549,10 @@ export default function MapView({ plan, option, focusAirport, lang = 'en', repor
     m.on('load', () => {
       m.addSource('satellite', {
         type: 'raster',
-        tiles: [satTiles(satDay)],
+        tiles: [satTiles(satDayRef.current)],
         tileSize: 256,
         maxzoom: 9,
+        bounds: [60, 4, 102, 38],
         attribution: 'Satellite: NASA GIBS / NOAA-20 VIIRS',
       });
       m.addLayer({
@@ -577,7 +629,7 @@ export default function MapView({ plan, option, focusAirport, lang = 'en', repor
       m.remove();
       mapRef.current = null;
     };
-  }, [applyRoute, applySat, closePopup, renderPopup, satDay]);
+  }, [applyRoute, applySat, closePopup, renderPopup]);
 
   // Fit bounds and rebuild plan-scoped markers (origin/destination, towns, airports) only when plan changes.
   useEffect(() => {
@@ -678,7 +730,8 @@ export default function MapView({ plan, option, focusAirport, lang = 'en', repor
         renderPopup({ kind: 'airport', airportIndex, lngLat: [a.lon, a.lat] });
       });
 
-      return new Marker({ element: btn, anchor: 'center' }).setLngLat([a.lon, a.lat]).addTo(m);
+      // Sit just below the airport point so the city's own pin above it stays readable.
+      return new Marker({ element: btn, anchor: 'top', offset: [0, 10] }).setLngLat([a.lon, a.lat]).addTo(m);
     });
 
     applyRoute();
@@ -723,6 +776,21 @@ export default function MapView({ plan, option, focusAirport, lang = 'en', repor
     m.flyTo({ center: [airport.lon, airport.lat], zoom: Math.max(m.getZoom(), 8.2), duration: 700 });
     renderPopup({ kind: 'airport', airportIndex, lngLat: [airport.lon, airport.lat] });
   }, [focusAirport, renderPopup]);
+
+  // Use the newest satellite day NASA has actually published.
+  useEffect(() => {
+    let live = true;
+    void latestSatelliteDay().then((day) => {
+      if (!live) return;
+      setSatDay(day);
+      satDayRef.current = day; // used if the map style has not loaded yet
+      const src = mapRef.current?.getSource('satellite') as RasterTileSource | undefined;
+      src?.setTiles([satTiles(day)]);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   // Pins for drivers' road reports.
   useEffect(() => {

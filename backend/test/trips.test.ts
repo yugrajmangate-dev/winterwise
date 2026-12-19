@@ -87,6 +87,23 @@ describe('createTrip and recheckTrip', () => {
     expect(await d.store.get(trip.id)).not.toBeNull();
   });
 
+  it('asks an unconfirmed address to confirm once and reports it', async () => {
+    const { d } = deps(ist(-14));
+    const asked: string[] = [];
+    d.mailer = { ...d.mailer, ensureRecipient: async (e) => (asked.push(e), 'verification-sent') };
+    const r = await createTrip(body(), d);
+    expect(asked).toEqual(['family@example.com']);
+    expect(r.emailStatus).toBe('verification-sent');
+  });
+
+  it('a mail failure does not fail the re-check', async () => {
+    const { d } = deps(ist(-14));
+    const { trip } = await createTrip(body(), d);
+    d.mailer = { send: async () => { throw new Error('Email address is not verified'); } };
+    const r = await recheckTrip(trip.id, d);
+    expect(r.trip.checks).toHaveLength(2);
+  });
+
   it('rejects a bad email', async () => {
     const { d } = deps(ist(-14));
     await expect(createTrip(body({ email: 'nope' }), d)).rejects.toThrow(/valid email/);

@@ -39,7 +39,7 @@ export async function searchPlaces(q: string, signal?: AbortSignal): Promise<Pla
 export type PublicTrip = Omit<import('../../../backend/src/service/tripTypes').Trip, 'email'> & { email: string };
 
 export function saveTrip(from: Spot, to: Spot, plannedStartS: number, email: string) {
-  return call<{ trip: PublicTrip; plan: PlanResponse }>('/trips', {
+  return call<{ trip: PublicTrip; plan: PlanResponse; emailStatus?: 'ok' | 'verification-sent' | 'verification-pending' }>('/trips', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ from, to, plannedStart: plannedStartS, email }),

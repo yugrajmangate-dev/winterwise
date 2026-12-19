@@ -19,8 +19,16 @@ export interface Scheduler {
   scheduleRecheck(tripId: string, atS: number, label: string): Promise<void>;
 }
 
+/** Can we email this address right now? */
+export type EmailStatus = 'ok' | 'verification-sent' | 'verification-pending';
+
 export interface Mailer {
   send(to: string, subject: string, text: string, html: string, headers?: Record<string, string>): Promise<void>;
+  /**
+   * Make sure mail to this address can be delivered. While the sender account may only
+   * mail confirmed addresses, this asks the address owner to confirm once.
+   */
+  ensureRecipient?(email: string): Promise<EmailStatus>;
 }
 
 export interface TripDeps extends PlanDeps {
@@ -76,7 +84,10 @@ export function adviceChanged(prev: CheckSummary, next: CheckSummary): boolean {
   );
 }
 
-export async function createTrip(body: unknown, deps: TripDeps): Promise<{ trip: Trip; plan: PlanResponse }> {
+export async function createTrip(
+  body: unknown,
+  deps: TripDeps,
+): Promise<{ trip: Trip; plan: PlanResponse; emailStatus: EmailStatus }> {
   const nowS = deps.now();
   const req = parsePlanRequest(body, nowS);
   const email = String((body as { email?: unknown }).email ?? '').trim();
@@ -97,7 +108,13 @@ export async function createTrip(body: unknown, deps: TripDeps): Promise<{ trip:
   };
   await deps.store.put(trip);
   for (const t of times) await deps.scheduler.scheduleRecheck(trip.id, t.atS, t.label);
-  return { trip, plan };
+  let emailStatus: EmailStatus = 'ok';
+  try {
+    emailStatus = (await deps.mailer.ensureRecipient?.(email)) ?? 'ok';
+  } catch (e) {
+    console.error('ensureRecipient failed', e);
+  }
+  return { trip, plan, emailStatus };
 }
 
 /** Public view of a trip: never send the email address back. */
@@ -118,7 +135,12 @@ export async function recheckTrip(id: string, deps: TripDeps): Promise<{ trip: T
   await deps.store.put(trip);
   if (!trip.stopped) {
     const mail = renderTripEmail(trip, check, prev ?? null, changed, deps.appUrl, deps.apiUrl);
-    await deps.mailer.send(trip.email, mail.subject, mail.text, mail.html, mail.headers);
+    try {
+      await deps.mailer.send(trip.email, mail.subject, mail.text, mail.html, mail.headers);
+    } catch (e) {
+      // An unconfirmed address must not make the scheduler retry the whole re-check.
+      console.error(JSON.stringify({ tripId: trip.id, mailError: (e as Error).name, message: (e as Error).message }));
+    }
   }
   return { trip, changed, plan };
 }

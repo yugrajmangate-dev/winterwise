@@ -160,8 +160,8 @@ export async function tripsHandler(
   const id = event.pathParameters?.id ?? path.match(/^\/trips\/([\w-]+)/)?.[1];
   try {
     if (method === 'POST' && !id) {
-      const { trip, plan } = await createTrip(parseBody(event), deps);
-      return json(201, { trip: publicTrip(trip), plan });
+      const { trip, plan, emailStatus } = await createTrip(parseBody(event), deps);
+      return json(201, { trip: publicTrip(trip), plan, emailStatus });
     }
     if (!id || !/^[\w-]{8,64}$/.test(id)) throw new BadRequest('Trip id is missing or malformed.');
     if (method === 'GET') {

@@ -46,6 +46,16 @@ export default function ReminderCard({ plan, trip, onSaved, onRechecked, lang = 
       const r = await saveTrip(plan.from, plan.to, plan.result.planned.startS, email);
       onSaved(r.trip);
       window.history.replaceState(null, '', `?trip=${r.trip.id}`);
+      const hi = lang === 'hi';
+      if (r.emailStatus === 'verification-sent' || r.emailStatus === 'verification-pending') {
+        setMsg(
+          hi
+            ? `एक बार पुष्टि ज़रूरी है: Amazon Web Services की ओर से ${email} पर "Email Address Verification Request" ईमेल आया है। उसमें दिए लिंक पर क्लिक करें, तभी कोहरे के अपडेट आपको मिलेंगे। (स्पैम फ़ोल्डर भी देखें।)`
+            : `One step left: Amazon Web Services sent "Email Address Verification Request" to ${email}. Click the link in it once so our fog updates can reach you (check spam too).`,
+        );
+      } else {
+        setMsg(hi ? 'यात्रा सहेजी गई। कोहरे के अपडेट इसी ईमेल पर आएँगे।' : 'Trip saved. Fog updates will come to this email.');
+      }
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Could not save the trip.');
     } finally {

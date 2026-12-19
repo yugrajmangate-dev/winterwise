@@ -114,6 +114,8 @@ export default function App() {
 
   const show = (p: PlanResponse) => {
     setPlan(p);
+    // Every form shows the trip whose answer is on screen.
+    setSyncedTrip({ from: p.from, to: p.to, plannedStartS: p.result.planned.startS });
     const current = checkFromPlan(p);
     const { previous, list } = recordRouteCheck(current);
     setCheck({ current, previous });
@@ -640,7 +642,7 @@ export default function App() {
           {/* ───────── FULL-BLEED FOG RISK MAP ───────── */}
           {section === 'map' && (
             <div className="relative h-full w-full">
-              <MapView plan={plan} option={option} focusAirport={focusAirport} lang={lang} reports={reports} me={me} />
+              <MapView plan={plan} option={option} focusAirport={focusAirport} lang={lang} reports={reports} me={me} cooperative={false} />
               {plan && option ? (
                 <div className="pointer-events-auto absolute bottom-3 right-3 left-3 z-20 mx-auto max-w-md sm:left-auto sm:right-3 sm:w-[360px]">
                   <div className="rounded-2xl bg-[#071021]/90 p-3.5 shadow-2xl ring-1 ring-white/15 backdrop-blur-xl">

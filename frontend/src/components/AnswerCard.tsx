@@ -212,7 +212,7 @@ export default function AnswerCard({
               </button>
             ))}
           </div>
-          {plan.answer.by && (
+          {plan.answer.by && plan.answer.by !== 'template' && (
             <span className="inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-wider text-slate-400">
               <IconSparkles className="h-3 w-3 text-cyan-400" />
               {plan.answer.by}
