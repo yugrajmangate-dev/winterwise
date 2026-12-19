@@ -44,6 +44,8 @@ Last updated: 2026-12-19, 15:30 IST
 - 99 backend tests pass; type-check clean; web build passes.
 - **Deployed Dec 19 ~16:10 IST** (backend stack + Amplify deploy 6). Live checks: `/plan` on three corridors uses Amazon Location with real alternatives and returns a timeline; `/reports` GET and validation work; web planner shows other roads on the map. A real report was not posted to production on purpose.
 
+- **Fixes after review, deployed Dec 19 evening:** satellite shows the newest published day (yesterday until NASA publishes today), map limited to the region with Ctrl/⌘-scroll zoom, airport labels under city pins, forms follow the shown plan, "template" tag hidden, email confirm-once flow (checked live with a verified and an unverified address), sender on the DKIM domain. 101 tests pass.
+
 ## Next
 1. Bedrock: blocked until AWS finishes verifying the new account (under 2 h); then pick the model and redeploy with `BedrockModelId`.
 - SES email live (sandbox; sender verified, Dec 17 15:50). Real re-check email sent through SES.
