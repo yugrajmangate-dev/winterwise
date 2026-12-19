@@ -115,26 +115,51 @@ function dayBefore(date: string): string {
   return d.toISOString().slice(0, 10);
 }
 
+/** Share (0..1) of a tile that is empty: pure black is where NASA has no picture yet. */
+async function emptyShare(url: string): Promise<number> {
+  const res = await fetch(url);
+  if (!res.ok) return 1;
+  const bitmap = await createImageBitmap(await res.blob());
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const g = canvas.getContext('2d');
+  if (!g) return 0;
+  g.drawImage(bitmap, 0, 0, 64, 64);
+  const px = g.getImageData(0, 0, 64, 64).data;
+  let empty = 0;
+  for (let i = 0; i < px.length; i += 4) if (px[i]! + px[i + 1]! + px[i + 2]! < 8) empty++;
+  return empty / (px.length / 4);
+}
+
+/** The 6 zoom-4 tiles that cover the map's allowed area (60–102°E, 4–38°N). */
+const REGION_TILES: [number, number][] = [
+  [6, 10], [6, 11], [6, 12],
+  [7, 10], [7, 11], [7, 12],
+];
+
 /**
- * NASA publishes a pass a few hours after it is taken, and until then serves black tiles.
- * Check one tile over north India (z6, x45, y26) and take the newest day that has a picture:
- * a black JPEG is under 3 KB, a real one is about 10 KB.
+ * NASA builds a day's picture pass by pass over several hours; until a pass is processed its
+ * area is pure black. Use the newest day whose tiles over the whole region are complete
+ * (under 2% empty). Falls back to the day before yesterday.
  */
 let satDayPromise: Promise<string> | null = null;
 export function latestSatelliteDay(): Promise<string> {
   satDayPromise ??= (async () => {
-    let day = satelliteDate();
+    const today = new Date(Date.now() + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
+    let day = today;
     for (let i = 0; i < 3; i++) {
       try {
-        const res = await fetch(satTiles(day).replace('{z}/{y}/{x}', '6/26/45'));
-        const size = (await res.blob()).size;
-        if (res.ok && size > 3000) return day;
+        const shares = await Promise.all(
+          REGION_TILES.map(([y, x]) => emptyShare(satTiles(day).replace('{z}/{y}/{x}', `4/${y}/${x}`))),
+        );
+        if (shares.every((v) => v < 0.02)) return day;
       } catch {
-        /* try the day before */
+        /* network trouble: try the day before */
       }
       day = dayBefore(day);
     }
-    return dayBefore(satelliteDate());
+    return day;
   })();
   return satDayPromise;
 }
@@ -426,7 +451,8 @@ export default function MapView({ plan, option, focusAirport, lang = 'en', repor
   const [legendOpen, setLegendOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 640 : true,
   );
-  const [satDay, setSatDay] = useState(() => satelliteDate());
+  // Start with a day that is surely complete; the check below may move it to today.
+  const [satDay, setSatDay] = useState(() => satelliteDate(new Date(Date.now() - 86400000)));
   const satDayRef = useRef(satDay);
 
   planRef.current = plan;
