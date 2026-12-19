@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Route, RouteProvider } from '../src/adapters/route';
 import type { PointForecast } from '../src/core/planner';
-import { planTrip, type PlanDeps } from '../src/service/planTrip';
+import { overlapShare, planTrip, type PlanDeps } from '../src/service/planTrip';
 
 const T0 = Date.UTC(2026, 11, 19, 18, 30) / 1000; // Dec 20 00:00 IST
 const line = (via: [number, number]): Route['line'] => [[77.21, 28.61], via, [78.01, 27.18]];
@@ -51,5 +51,19 @@ describe('alternative routes', () => {
       { ...deps, routes: { route: async () => main } },
     );
     expect(r.alternatives).toEqual([]);
+  });
+
+  it('treats a road that follows the main one as the same road', () => {
+    const dense = (via: [number, number]) => {
+      const pts: [number, number][] = [];
+      const ends: [number, number][] = [[77.21, 28.61], via, [78.01, 27.18]];
+      for (let k = 0; k < 2; k++) for (let t = 0; t < 50; t++) {
+        const a = ends[k]!, b = ends[k + 1]!;
+        pts.push([a[0] + ((b[0] - a[0]) * t) / 50, a[1] + ((b[1] - a[1]) * t) / 50]);
+      }
+      return pts;
+    };
+    expect(overlapShare(dense([77.6, 27.9]), dense([77.6, 27.9]))).toBe(1);
+    expect(overlapShare(dense([77.2, 27.5]), dense([77.6, 27.9]))).toBeLessThan(0.5);
   });
 });

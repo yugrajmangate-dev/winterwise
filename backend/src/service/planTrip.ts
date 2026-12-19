@@ -82,6 +82,26 @@ export interface AltRoute {
 
 export class BadRequest extends Error {}
 
+/** Share of a road's length that runs within 2 km of another road (0..1). */
+export function overlapShare(line: LonLat[], mainLine: LonLat[]): number {
+  const step = Math.max(1, Math.floor(line.length / 80));
+  const mainStep = Math.max(1, Math.floor(mainLine.length / 400));
+  let near = 0;
+  let n = 0;
+  for (let i = 0; i < line.length; i += step) {
+    const [lon, lat] = line[i]!;
+    n++;
+    for (let j = 0; j < mainLine.length; j += mainStep) {
+      const p = mainLine[j]!;
+      if (haversineKm(lat, lon, p[1], p[0]) <= 2) {
+        near++;
+        break;
+      }
+    }
+  }
+  return n ? near / n : 1;
+}
+
 /** A known town on this road that the main road does not pass, to tell roads apart ("via Kanpur"). */
 export function viaTown(line: LonLat[], mainLine: LonLat[]): { name: string; hi: string | null } | null {
   const step = Math.max(1, Math.floor(line.length / 60));
@@ -115,7 +135,7 @@ async function planAlternatives(
   nowS: number,
 ): Promise<AltRoute[]> {
   const useful = alts.filter(
-    (a) => a.distanceKm <= main.distanceKm * 1.35 && Math.abs(a.distanceKm - main.distanceKm) >= 1,
+    (a) => a.distanceKm <= main.distanceKm * 1.35 && overlapShare(a.line, main.line) < 0.85,
   );
   const out = await Promise.all(
     useful.map(async (a): Promise<AltRoute | null> => {
