@@ -38,3 +38,10 @@
 - **Location is asked once.** Browsers never allow silent location; the app shows its own one-line ask, and after "Allow" it uses the Permissions API on later visits to fill From with the nearest town without asking again. Position stays on the device except inside a report the user sends.
 - **Warning others without accounts or push:** a report can be shared to WhatsApp / the share sheet with a `?near=lat,lon` link that opens the map on the report with a card explaining it; reports within 3 km of a planned route show as a banner; drive mode speaks reports within 15 km ahead (phone voice, works offline) and vibrates. Web push to people who are not on the site was left out: it needs a service worker, a subscription store and, on iPhone, installing the site as an app.
 - SES production access: reply posted on case 179750341600364 on Dec 19 with the double opt-in, suppression list, one-click unsubscribe and DKIM details. MAIL FROM re-check triggered (records were correct, status had stuck at TEMPORARY_FAILURE).
+
+## Trip chat (Dec 20)
+- `POST /chat` on its own Lambda (`ChatFunction`). The page sends the question plus a plain-text summary of the current plan (`frontend/src/lib/chatContext.ts`); the system prompt keeps answers to the trip, plan numbers only, no "safe" promises, 4 sentences max.
+- Model: Gemini `gemini-3.5-flash-lite` (Bedrock still blocked on the account). `gemini-2.5-flash` returns 404 for new keys.
+- Key: `GEMINI_API_KEY` in `.env` only, passed by `scripts/deploy-aws.sh` as the NoEcho stack parameter `GeminiApiKey`. Plain `sam deploy` would reset it to empty, so always use `npm run deploy:aws`.
+- 20 questions per IP per hour. Without a key the endpoint answers 503 and the panel shows the error.
+- Outage, about 3 min on deploy 11: `useEffect(() => el.scrollIntoView())` returned a Promise (new Chrome behaviour), and React tried to call it as the cleanup, so the page went blank. Fixed in deploy 12. Lesson: effects with arrow expression bodies must not return a value; always use a block body.

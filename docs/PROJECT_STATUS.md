@@ -59,3 +59,8 @@ Last updated: 2026-12-19, 15:30 IST
 - The "★ best" marker on the chart sits close to the chart title on tall bars.
 - Web bundle is 1.3 MB (MapLibre); fine for the demo, could be split later.
 - OSRM public server is for light use only; Amazon Location is planned for the deployed version.
+
+
+## Done (Dec 20)
+- Trip chat: "Ask about your trip" panel on every page, answered by Gemini from the current plan (EN/HI). Live and checked on Delhi→Agra (deploy 12).
+- Repo made public.

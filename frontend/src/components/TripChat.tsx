@@ -20,7 +20,9 @@ export default function TripChat({ plan, reports, selected, lang }: {
   const [err, setErr] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
 
-  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [turns, busy, open]);
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'end' });
+  }, [turns, busy, open]);
 
   async function ask(q: string) {
     q = q.trim();

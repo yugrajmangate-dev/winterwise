@@ -12,7 +12,7 @@
     "dev:web": "npm run dev --workspace frontend",
     "build:aws": "PATH=\"$PWD/node_modules/.bin:$PATH\" SAM_CLI_TELEMETRY=0 sam build",
     "local:aws": "DOCKER_HOST=\"unix://$HOME/.colima/default/docker.sock\" SAM_CLI_TELEMETRY=0 sam local start-api --port 3001",
-    "deploy:aws": "npm test && npm run build:aws && SAM_CLI_TELEMETRY=0 sam deploy --config-file samconfig.local.toml --no-confirm-changeset",
+    "deploy:aws": "bash scripts/deploy-aws.sh",
     "build:web": "npm run build --workspace frontend",
     "dev:web:live": "VITE_API_URL=https://9zfvpr9h9j.execute-api.ap-south-1.amazonaws.com npm run dev -w frontend"
   }

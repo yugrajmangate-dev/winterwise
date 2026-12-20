@@ -262,7 +262,7 @@ export const reports = (event: APIGatewayProxyEventV2) => reportsHandler(event);
 // ---- Trip chat (Gemini) ----
 
 const GEMINI_KEY = env.GEMINI_API_KEY;
-const chatModel = GEMINI_KEY ? geminiModel(GEMINI_KEY, env.GEMINI_MODEL || 'gemini-2.5-flash') : undefined;
+const chatModel = GEMINI_KEY ? geminiModel(GEMINI_KEY, env.GEMINI_MODEL || 'gemini-3.5-flash-lite') : undefined;
 /** 20 questions per address per hour keeps the free key inside its quota. */
 const chatLimiter = new RateLimiter(20, 3600);
 
