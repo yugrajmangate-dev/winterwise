@@ -35,6 +35,7 @@ import StartChart from './components/StartChart';
 import TripForm from './components/TripForm';
 import { getTrip, listReports, planTrip, type PlanResponse, type PublicTrip, type Report, type Spot } from './lib/api';
 import type { Fix } from './lib/position';
+import TripChat from './components/TripChat';
 import { dayIst, hoursMinutes, timeIst } from './lib/format';
 import { checkFromPlan } from './lib/journeys';
 import {
@@ -883,6 +884,7 @@ export default function App() {
           )}
         </main>
       </div>
+      <TripChat plan={plan} reports={reports} selected={selected} lang={lang} />
     </div>
   );
 }

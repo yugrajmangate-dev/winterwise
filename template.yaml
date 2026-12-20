@@ -20,6 +20,11 @@ Parameters:
     Type: String
     Default: ''
     Description: Public URL of this API (known after the first deploy), for one-click unsubscribe links in emails.
+  GeminiApiKey:
+    Type: String
+    Default: ''
+    NoEcho: true
+    Description: Google Gemini API key for the trip chat. Empty = chat is off.
   AppUrl:
     Type: String
     Default: http://localhost:5173
@@ -196,6 +201,25 @@ Resources:
             ApiId: !Ref Api
             Path: /reports
             Method: GET
+    Metadata: *esbuild
+
+  ChatFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: backend/
+      Handler: api.chat
+      Description: Trip assistant that answers questions about the planned drive (Gemini)
+      Timeout: 25
+      Environment:
+        Variables:
+          GEMINI_API_KEY: !Ref GeminiApiKey
+      Events:
+        Ask:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref Api
+            Path: /chat
+            Method: POST
     Metadata: *esbuild
 
   RecheckFunction:

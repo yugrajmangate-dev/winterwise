@@ -3,6 +3,7 @@
  *   POST /plan          -> plan a trip
  *   GET  /places?q=Agra -> search places in India
  *   POST /reports, GET /reports?minLat=..  -> drivers' fog/hazard reports
+ *   POST /chat          -> trip assistant (Gemini)
  */
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from 'aws-lambda';
 import { amazonLocationRoutes, withFallback } from '../adapters/amazonRoutes';
@@ -23,6 +24,8 @@ import { BadRequest, parsePlanRequest, planTrip, type PlanDeps } from '../servic
 import {
   memoryReportStore, parseBox, parseReport, RateLimiter, REPORT_TTL_S, type ReportStore,
 } from '../service/reports';
+import { answerChat, parseChatRequest, type ChatModel } from '../service/chat';
+import { geminiModel } from '../adapters/gemini';
 import { createTrip, publicTrip, recheckTrip, stopTrip, type TripDeps } from '../service/trips';
 
 const CORS = {
@@ -255,3 +258,32 @@ export async function reportsHandler(
 }
 
 export const reports = (event: APIGatewayProxyEventV2) => reportsHandler(event);
+
+// ---- Trip chat (Gemini) ----
+
+const GEMINI_KEY = env.GEMINI_API_KEY;
+const chatModel = GEMINI_KEY ? geminiModel(GEMINI_KEY, env.GEMINI_MODEL || 'gemini-2.5-flash') : undefined;
+/** 20 questions per address per hour keeps the free key inside its quota. */
+const chatLimiter = new RateLimiter(20, 3600);
+
+export async function chatHandler(
+  event: APIGatewayProxyEventV2,
+  deps: { model?: ChatModel; limiter: RateLimiter; now: () => number } = {
+    model: chatModel,
+    limiter: chatLimiter,
+    now: () => Math.floor(Date.now() / 1000),
+  },
+): Promise<APIGatewayProxyStructuredResultV2> {
+  if (event.requestContext?.http?.method === 'OPTIONS') return json(204, '');
+  try {
+    if (!deps.model) return json(503, { error: 'The assistant is not set up yet.' });
+    const req = parseChatRequest(parseBody(event));
+    const ip = event.requestContext?.http?.sourceIp ?? 'unknown';
+    if (!deps.limiter.allow(ip, deps.now())) return json(429, { error: 'Too many questions. Try again in an hour.' });
+    return json(200, { reply: await answerChat(req, deps.model) });
+  } catch (e) {
+    return errorResponse(e);
+  }
+}
+
+export const chat = (event: APIGatewayProxyEventV2) => chatHandler(event);

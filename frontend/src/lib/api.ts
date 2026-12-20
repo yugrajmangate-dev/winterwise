@@ -87,3 +87,17 @@ export async function sendReport(r: { lat: number; lon: number; kind: Report['ki
     })
   ).report;
 }
+
+export interface ChatTurn {
+  role: 'user' | 'model';
+  text: string;
+}
+
+export async function askTrip(question: string, lang: 'en' | 'hi', context: string, history: ChatTurn[]) {
+  const r = await call<{ reply: string }>('/chat', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ question, lang, context, history }),
+  });
+  return r.reply;
+}
