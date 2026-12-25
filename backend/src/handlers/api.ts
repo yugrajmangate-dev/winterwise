@@ -145,6 +145,9 @@ export const tripDeps = (): TripDeps => ({
 /** A manual "check again now" is allowed once every 10 minutes per trip (it sends an email). */
 const MANUAL_GAP_S = 10 * 60;
 
+/** 10 new trips per address per hour: each one can send emails. */
+const tripLimiter = new RateLimiter(10, 3600);
+
 function parseBody(event: APIGatewayProxyEventV2): unknown {
   try {
     const raw = event.isBase64Encoded && event.body ? Buffer.from(event.body, 'base64').toString() : event.body;
@@ -157,12 +160,15 @@ function parseBody(event: APIGatewayProxyEventV2): unknown {
 export async function tripsHandler(
   event: APIGatewayProxyEventV2,
   deps: TripDeps = tripDeps(),
+  limiter: RateLimiter = tripLimiter,
 ): Promise<APIGatewayProxyStructuredResultV2> {
   const method = event.requestContext?.http?.method ?? 'GET';
   const path = event.rawPath ?? '';
   const id = event.pathParameters?.id ?? path.match(/^\/trips\/([\w-]+)/)?.[1];
   try {
     if (method === 'POST' && !id) {
+      const ip = event.requestContext?.http?.sourceIp ?? 'unknown';
+      if (!limiter.allow(ip, deps.now())) return json(429, { error: 'Too many trips from here. Try again in an hour.' });
       const { trip, plan, emailStatus } = await createTrip(parseBody(event), deps);
       return json(201, { trip: publicTrip(trip), plan, emailStatus });
     }

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { memoryStore, atExpression } from '../src/adapters/tripInfra';
+import { tripsHandler } from '../src/handlers/api';
+import { RateLimiter } from '../src/service/reports';
 import { renderTripEmail, squeezeLevels } from '../src/service/email';
 import type { LonLat } from '../src/core/geo';
 import type { PointForecast } from '../src/core/planner';
@@ -175,5 +177,24 @@ describe('email and schedule helpers', () => {
   });
   it('at() expression in UTC without milliseconds', () => {
     expect(atExpression(Date.UTC(2026, 11, 17, 14, 30) / 1000)).toBe('at(2026-12-17T14:30:00)');
+  });
+});
+
+describe('trip creation limit', () => {
+  it('stops one address after the limit and sends it no more email', async () => {
+    const { d, mails } = deps(ist(-14));
+    const limiter = new RateLimiter(1, 3600);
+    const ev = (sourceIp: string) =>
+      ({
+        rawPath: '/trips',
+        requestContext: { http: { method: 'POST', sourceIp } },
+        body: JSON.stringify(body()),
+      }) as unknown as Parameters<typeof tripsHandler>[0];
+
+    expect((await tripsHandler(ev('203.0.113.1'), d, limiter)).statusCode).toBe(201);
+    const sent = mails.length;
+    expect((await tripsHandler(ev('203.0.113.1'), d, limiter)).statusCode).toBe(429);
+    expect(mails.length).toBe(sent);
+    expect((await tripsHandler(ev('203.0.113.2'), d, limiter)).statusCode).toBe(201);
   });
 });
